@@ -102,10 +102,11 @@
 .chat-container{
     width:100%;
     display:grid !important;
-    grid-template-columns:320px minmax(0,1fr) !important;
+    grid-template-columns:260px minmax(0,1fr) !important;
+    grid-template-rows:minmax(0,1fr);
     gap:0 !important;
-    min-height:610px;
-    height:min(760px, calc(100dvh - 232px));
+    min-height:0;
+    height:min(820px, calc(var(--mc-viewport-height, 100dvh) - 220px));
     background:var(--mc-white);
     border:1px solid var(--mc-border);
     border-radius:20px;
@@ -117,6 +118,7 @@
 /* Conversation rail */
 .sidebar-left{
     min-width:0;
+    min-height:0;
     display:flex;
     flex-direction:column;
     background:#FBFDFC;
@@ -125,7 +127,7 @@
 }
 
 .sidebar-header{
-    padding:20px 20px 16px;
+    padding:16px 16px 12px;
     background:#FBFDFC;
     color:var(--mc-text);
     border-bottom:1px solid var(--mc-border);
@@ -136,7 +138,7 @@
     align-items:center;
     justify-content:space-between;
     gap:12px;
-    margin-bottom:14px;
+    margin-bottom:9px;
 }
 
 .mc-conversation-title-wrap{
@@ -202,7 +204,7 @@
 
 .mc-search input{
     width:100%;
-    height:42px;
+    height:36px;
     padding:0 13px 0 38px;
     border:1px solid var(--mc-border);
     border-radius:12px;
@@ -224,7 +226,8 @@
     flex:1;
     min-height:0;
     overflow-y:auto;
-    padding:12px;
+    overscroll-behavior:contain;
+    padding:9px;
     scrollbar-width:thin;
     scrollbar-color:#C9D9D1 transparent;
 }
@@ -238,6 +241,8 @@
     border-radius:14px;
     background:transparent;
     color:var(--mc-text);
+    font:inherit;
+    text-align:start;
     cursor:pointer;
     display:flex;
     align-items:center;
@@ -250,9 +255,11 @@
     -ms-user-select:none;
 }
 
-.student-item:hover{
-    background:var(--mc-mint-2);
-    border-color:#E0ECE6;
+@media (hover: hover){
+    .student-item:hover{
+        background:var(--mc-mint-2);
+        border-color:#E0ECE6;
+    }
 }
 
 .student-item.active{
@@ -283,12 +290,17 @@
     box-shadow:none;
 }
 
+.mobile-conversations-back{
+    display:none;
+}
+
 .student-info{
     flex:1;
     min-width:0;
 }
 
 .student-name{
+    display:block;
     margin:0;
     color:var(--mc-forest);
     font-size:13px;
@@ -299,6 +311,7 @@
 }
 
 .student-id{
+    display:block;
     margin:3px 0 0;
     color:var(--mc-muted);
     font-size:11px;
@@ -311,14 +324,21 @@
     width:8px;
     height:8px;
     border-radius:50%;
-    background:#24B47E;
+    background:#A8B5AF;
     flex:0 0 auto;
+}
+.status-indicator.online{
+    background:#24B47E;
     box-shadow:0 0 0 3px rgba(36,180,126,.10);
+}
+.status-indicator.unknown{
+    background:#D3AA36;
 }
 
 /* Main chat */
 .chat-panel{
     min-width:0;
+    min-height:0;
     display:flex;
     flex-direction:column;
     background:white;
@@ -412,9 +432,11 @@
     transition:.18s ease;
 }
 
-.mc-header-action:hover{
-    background:var(--mc-mint-2);
-    border-color:#CFE2D8;
+@media (hover: hover){
+    .mc-header-action:hover{
+        background:var(--mc-mint-2);
+        border-color:#CFE2D8;
+    }
 }
 
 .mc-header-action svg{
@@ -431,34 +453,34 @@
     align-items:center;
     justify-content:center;
     text-align:center;
-    padding:40px;
+    padding:24px;
     background:
         radial-gradient(circle at 50% 38%, rgba(230,241,235,.72), rgba(248,250,247,0) 34%),
         linear-gradient(180deg,#FFFFFF 0%,#FBFDFC 100%);
 }
 
 .mc-empty-icon{
-    width:70px;
-    height:70px;
-    border-radius:22px;
+    width:56px;
+    height:56px;
+    border-radius:16px;
     display:flex;
     align-items:center;
     justify-content:center;
-    margin-bottom:18px;
+    margin-bottom:12px;
     background:var(--mc-mint);
     color:var(--mc-forest);
     box-shadow:0 12px 30px rgba(16,63,50,.07);
 }
 
 .mc-empty-icon svg{
-    width:30px;
-    height:30px;
+    width:24px;
+    height:24px;
 }
 
 .mc-empty-title{
     margin:0;
     color:var(--mc-forest);
-    font-size:20px;
+    font-size:16px;
     line-height:1.2;
     font-weight:800;
     letter-spacing:-.025em;
@@ -468,7 +490,7 @@
     max-width:390px;
     margin:8px 0 0;
     color:var(--mc-muted);
-    font-size:13px;
+    font-size:12px;
     line-height:1.7;
 }
 
@@ -488,7 +510,8 @@
 
 .message-bubble{
     display:flex;
-    gap:9px;
+    width:100%;
+    min-width:0;
     margin:0 0 14px;
     animation:mcMessageIn .22s ease both;
 }
@@ -500,8 +523,8 @@
 .bubble-content{
     display:flex;
     gap:9px;
-    width:min(72%,680px);
-    max-width:100%;
+    width:fit-content;
+    max-width:min(78%,680px);
     min-width:0;
     align-items:flex-end;
 }
@@ -534,6 +557,7 @@
 }
 
 .bubble-text{
+    flex:0 1 auto;
     min-width:0;
     max-width:100%;
     padding:10px 13px 8px;
@@ -564,11 +588,56 @@
     align-items:center;
     gap:5px;
     font-size:9.5px;
+    white-space:nowrap;
 }
 
 .bubble-text.own .bubble-meta{ color:rgba(255,255,255,.68); }
 .bubble-text.other .bubble-meta{ color:#8A9A93; }
-.bubble-meta svg{ width:11px;height:11px; }
+.bubble-meta svg{ width:11px;height:11px;flex:0 0 11px; }
+.bubble-text img{max-width:100%;height:auto}
+.bubble-text a{min-width:0;overflow-wrap:anywhere}
+
+.call-history-item{
+    width:fit-content;
+    max-width:min(100%,360px);
+    margin:4px auto 16px;
+    padding:9px 13px;
+    border:1px solid var(--mc-border);
+    border-radius:999px;
+    background:rgba(255,255,255,.82);
+    color:var(--mc-muted);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+    font-size:11px;
+    line-height:1.4;
+}
+
+.call-history-item > svg{
+    width:15px;
+    height:15px;
+    flex:0 0 auto;
+    color:var(--mc-emerald);
+}
+
+.call-history-details{
+    min-width:0;
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    justify-content:center;
+    gap:4px 8px;
+}
+
+.call-history-details strong{
+    color:var(--mc-forest);
+    font-weight:800;
+}
+
+.call-history-details span{
+    color:var(--mc-muted);
+}
 
 @keyframes mcMessageIn{
     from{opacity:0;transform:translateY(5px)}
@@ -582,6 +651,23 @@
     background:white;
     border-top:1px solid var(--mc-border);
     position:relative;
+}
+
+.input-area--readonly{
+    display:none;
+    align-items:center;
+    gap:10px;
+    min-height:74px;
+    color:var(--mc-muted);
+    font-size:12px;
+    line-height:1.5;
+}
+
+.input-area--readonly svg{
+    width:20px;
+    height:20px;
+    flex:0 0 auto;
+    color:var(--mc-emerald);
 }
 
 .input-toolbar{
@@ -605,9 +691,11 @@
     transition:.18s ease;
 }
 
-.toolbar-btn:hover{
-    background:var(--mc-mint-2);
-    border-color:#CFE2D8;
+@media (hover: hover){
+    .toolbar-btn:hover{
+        background:var(--mc-mint-2);
+        border-color:#CFE2D8;
+    }
 }
 
 .toolbar-btn svg{
@@ -626,16 +714,18 @@
 
 .message-form{
     display:flex;
-    align-items:flex-end;
+    align-items:stretch;
     gap:10px;
 }
 
 .message-form textarea{
     flex:1;
-    min-height:48px;
-    max-height:140px;
+    min-height:88px;
+    max-height:96px;
+    overflow-y:auto;
     resize:none;
-    padding:13px 14px;
+    box-sizing:border-box;
+    padding:12px 14px;
     border:1px solid var(--mc-border-strong);
     border-radius:14px;
     background:#FBFDFC;
@@ -647,6 +737,10 @@
     transition:.18s ease;
 }
 
+.message-form textarea.is-scrollable{
+    overflow-y:auto;
+}
+
 .message-form textarea::placeholder{ color:#95A49D; }
 
 .message-form textarea:focus{
@@ -656,7 +750,8 @@
 }
 
 .send-btn{
-    height:48px;
+    min-height:48px;
+    align-self:flex-end;
     min-width:104px;
     padding:0 17px;
     border:0;
@@ -675,15 +770,29 @@
     box-shadow:0 8px 20px rgba(16,63,50,.14);
 }
 
-.send-btn:hover{
-    background:var(--mc-emerald);
-    transform:translateY(-1px);
-    box-shadow:0 10px 24px rgba(16,63,50,.18);
+@media (hover: hover){
+    .send-btn:hover{
+        background:var(--mc-emerald);
+        transform:translateY(-1px);
+        box-shadow:0 10px 24px rgba(16,63,50,.18);
+    }
 }
 
 .send-btn svg{
     width:16px;
     height:16px;
+}
+
+.mc-search input:focus-visible,
+.student-item:focus-visible,
+.mobile-conversations-back:focus-visible,
+.mc-header-action:focus-visible,
+.toolbar-btn:focus-visible,
+.message-form textarea:focus-visible,
+.send-btn:focus-visible,
+#emojiPicker button:focus-visible{
+    outline:2px solid var(--mc-forest);
+    outline-offset:2px;
 }
 
 /* Emoji picker */
@@ -714,9 +823,11 @@
     transition:.14s ease !important;
 }
 
-#emojiPicker button:hover{
-    background:var(--mc-mint-2) !important;
-    transform:scale(1.08) !important;
+@media (hover: hover){
+    #emojiPicker button:hover{
+        background:var(--mc-mint-2) !important;
+        transform:scale(1.08) !important;
+    }
 }
 
 /* Keep the old right-panel DOM for JS compatibility, but DO NOT reserve a grid column. */
@@ -776,40 +887,144 @@
 /* Responsive */
 @media (max-width:1100px){
     .chat-container{
-        grid-template-columns:280px minmax(0,1fr) !important;
+        grid-template-columns:240px minmax(0,1fr) !important;
     }
 }
 
 @media (max-width:820px){
-    .mc-messages-page{ padding:16px; }
+    .mc-messages-page{ padding:8px 12px max(12px,env(safe-area-inset-bottom)); }
     .mc-page-head{ align-items:flex-start; flex-direction:column; }
     .mc-head-meta{ display:none; }
     .chat-container{
-        height:auto;
-        min-height:640px;
-        grid-template-columns:1fr !important;
+        height:min(760px,calc(var(--mc-viewport-height, 100dvh) - 200px));
+        min-height:0;
+        grid-template-columns:minmax(0,1fr) !important;
+        grid-template-rows:minmax(0,1fr);
         border-radius:16px;
     }
-    .sidebar-left{
-        max-height:260px;
-        border-right:0;
-        border-bottom:1px solid var(--mc-border);
+    .bubble-content{ max-width:88%; }
+
+    .mc-messages-page:has(.chat-container[data-has-selection="1"]){
+        padding:6px 10px 8px;
     }
-    .student-list{
-        display:grid;
-        grid-template-columns:repeat(2,minmax(0,1fr));
-        gap:7px;
+
+    .mc-messages-page:has(.chat-container[data-has-selection="1"]) .mc-page-head{
+        display:none;
     }
-    .student-item{ margin:0; }
-    .bubble-content{ width:88%; max-width:100%; }
+
+    .chat-container[data-has-selection="0"] .chat-panel{ display:none; }
+
+    .chat-container[data-has-selection="1"]{
+        height:min(760px,calc(var(--mc-viewport-height, 100dvh) - 100px));
+        min-height:0;
+    }
+
+    .chat-container[data-has-selection="1"] .sidebar-left{ display:none; }
+    .chat-container[data-has-selection="1"] .chat-panel{ display:flex; }
+    .mc-search input{ height:44px; }
+
+    .mobile-conversations-back{
+        width:44px;
+        height:44px;
+        flex:0 0 auto;
+        display:flex;
+        align-items:center;
+        justify-content:center;
+        padding:0;
+        border:1px solid var(--mc-border);
+        border-radius:12px;
+        background:white;
+        color:var(--mc-forest);
+        cursor:pointer;
+    }
+
+    .mobile-conversations-back svg{
+        width:20px;
+        height:20px;
+    }
+
+    .chat-container[data-has-selection="1"] .chat-panel{
+        height:100%;
+        min-height:0;
+    }
+
+    .chat-container[data-has-selection="1"] .chat-header{
+        flex:0 0 auto;
+        min-height:68px;
+        padding:10px 13px;
+    }
+
+    .chat-container[data-has-selection="1"] .chat-avatar{
+        width:40px;
+        height:40px;
+        border-radius:12px;
+    }
+
+    .chat-container[data-has-selection="1"] .messages-area{
+        flex:1 1 auto;
+        min-height:0;
+        padding:12px;
+    }
+
+    .chat-container[data-has-selection="1"] .bubble-content{
+        width:fit-content;
+        max-width:min(94%,560px);
+    }
+
+    .chat-container[data-has-selection="1"] .input-area{
+        flex:0 0 auto;
+        padding:8px 10px max(10px,env(safe-area-inset-bottom));
+    }
+
+    .chat-container[data-has-selection="1"] .input-toolbar{
+        margin-bottom:6px;
+    }
+
+    .chat-container[data-has-selection="1"] .toolbar-btn{
+        width:44px;
+        height:44px;
+    }
+
+    .chat-container[data-has-selection="1"] .message-form textarea{
+        min-height:46px;
+        max-height:96px;
+        padding:11px 12px;
+        font-size:16px;
+    }
+
+    .chat-container[data-has-selection="1"] .send-btn{
+        min-height:48px;
+    }
+
+    .chat-container[data-has-selection="1"] .input-area--readonly{
+        min-height:64px;
+        padding:10px 13px;
+    }
 }
 
 @media (max-width:560px){
-    .student-list{ grid-template-columns:1fr; }
-    .chat-header{ padding:13px 14px; }
-    .mc-header-actions{ display:none; }
-    .messages-area{ padding:18px 12px; }
-    .input-area{ padding:11px 12px 13px; }
+    .chat-header{ padding:10px 12px; }
+    .mc-header-actions{
+        display:flex;
+        flex:0 0 auto;
+        margin-left:auto;
+    }
+    .mc-header-action#mcStartVideoCall{
+        width:44px;
+        height:44px;
+        padding:0;
+        justify-content:center;
+        font-size:0;
+    }
+    .mc-header-action#mcStartVideoCall svg{
+        width:20px;
+        height:20px;
+    }
+    .mc-header-actions .mc-header-action:not(#mcStartVideoCall){
+        display:none !important;
+    }
+    .messages-area{ padding:12px; }
+    .input-area{ padding:9px 10px max(10px,env(safe-area-inset-bottom)); }
     .message-form{ gap:7px; }
     .send-btn{
         min-width:48px;
@@ -818,6 +1033,35 @@
         font-size:0;
     }
     .send-btn svg{ width:18px;height:18px; }
+    .chat-container[data-has-selection="1"] .chat-header{ min-height:62px; }
+    .chat-container[data-has-selection="1"] .chat-header-left{ gap:8px; }
+    .chat-container[data-has-selection="1"] .chat-header-info h3{ font-size:14px; }
+    .chat-container[data-has-selection="1"] .chat-header-info p{ font-size:10px; }
+    .chat-container[data-has-selection="1"] .bubble-content{ max-width:96%; }
+    .chat-container[data-has-selection="1"] .bubble-text{ font-size:13px; }
+}
+
+@media (prefers-reduced-motion: reduce){
+    .student-item,
+    .mc-header-action,
+    .toolbar-btn,
+    .mobile-conversations-back,
+    .mc-search input,
+    .message-form textarea,
+    .send-btn,
+    #emojiPicker button{
+        transition:none !important;
+    }
+
+    .message-bubble{
+        animation:none !important;
+    }
+
+    .student-item:hover,
+    .send-btn:hover,
+    #emojiPicker button:hover{
+        transform:none !important;
+    }
 }
 </style>
 
@@ -839,10 +1083,11 @@
 
     <div
         class="chat-container"
+        data-presence-endpoint="{{ route('counselor.presence.index') }}"
         data-preselect-student="{{ isset($student) && $student ? $student->id : '' }}"
         data-has-selection="{{ isset($student) && $student ? '1' : '0' }}"
     >
-        <aside class="sidebar-left">
+        <aside class="sidebar-left" id="studentConversations" aria-label="Student conversations">
             <div class="sidebar-header">
                 <div class="mc-conversation-heading">
                     <div class="mc-conversation-title-wrap">
@@ -860,7 +1105,7 @@
                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m21 21-4.35-4.35m1.35-5.65a7 7 0 11-14 0 7 7 0 0114 0z"/>
                     </svg>
-                    <input id="studentSearch" type="search" placeholder="Search students..." autocomplete="off">
+                    <input id="studentSearch" type="search" placeholder="Search conversations..." aria-label="Search conversations" autocomplete="off">
                 </label>
             </div>
 
@@ -871,24 +1116,24 @@
                         $isSelected = isset($student) && $student && (int)$student->id === (int)$s->id;
                     @endphp
 
-                    <div
-                        onclick="selectStudent({{ $s->id }}, 'Student #{{ $displayStudentId }}')"
+                    <button
+                        type="button"
                         class="student-item {{ $isSelected ? 'active' : '' }}"
                         data-student-id="{{ $s->id }}"
                         data-search-text="student {{ strtolower((string)$displayStudentId) }} anonymous"
-                        role="button"
-                        tabindex="0"
+                        aria-pressed="{{ $isSelected ? 'true' : 'false' }}"
+                        aria-describedby="student-status-{{ $s->id }}"
                         aria-label="Open conversation with Student #{{ $displayStudentId }}"
                     >
-                        <div class="student-avatar">S</div>
+                        <span class="student-avatar">S</span>
 
-                        <div class="student-info">
-                            <p class="student-name">Student #{{ $displayStudentId }}</p>
-                            <p class="student-id">Anonymous student</p>
-                        </div>
+                        <span class="student-info">
+                            <span class="student-name">Student #{{ $displayStudentId }}</span>
+                            <span class="student-id">Anonymous student</span>
+                        </span>
 
-                        <div class="status-indicator" title="Available"></div>
-                    </div>
+                        <span class="status-indicator unknown" id="student-status-{{ $s->id }}" data-presence-user-id="{{ $s->id }}" role="img" aria-label="Checking status" title="Checking status"></span>
+                    </button>
                 @empty
                     <div style="padding:28px 16px;text-align:center;color:var(--mc-muted);font-size:12px;line-height:1.6;">
                         No students are currently available for messaging.
@@ -897,13 +1142,25 @@
             </div>
         </aside>
 
-        <section class="chat-panel">
+        <section class="chat-panel" id="chatPanel">
             <div
                 class="chat-header"
                 id="chatHeader"
                 @if(isset($student) && $student) style="display:flex" @endif
             >
                 <div class="chat-header-left">
+                    <button
+                        type="button"
+                        class="mobile-conversations-back"
+                        id="backToConversations"
+                        aria-label="Back to conversations"
+                        aria-controls="studentConversations"
+                        onclick="returnToConversationList()"
+                    >
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 18l-6-6 6-6M9 12h12"/>
+                        </svg>
+                    </button>
                     <div class="chat-avatar" id="chatAvatar">S</div>
                     <div class="chat-header-info">
                         <h3 id="chatName">
@@ -924,20 +1181,20 @@
 
                 <div class="mc-header-actions">
 
-                    @if(isset($canSend) && $canSend)
                     <button
                         type="button"
                         class="mc-header-action"
                         id="mcStartVideoCall"
+                        style="display:none"
                         onclick="MinSuansVideoCall.startCall(Number(document.getElementById('studentId').value))"
                         title="Start private video call"
+                        aria-label="Start private video call"
                     >
                         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 10l4.6-2.3A1 1 0 0121 8.6v6.8a1 1 0 01-1.4.9L15 14M5 6h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2z"/>
                         </svg>
                         Video call
                     </button>
-                    @endif
                     <button type="button" class="mc-header-action" onclick="viewStudentProfile()">
                         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
@@ -970,11 +1227,10 @@
                 @if(isset($student) && $student) style="display:block" @endif
             ></div>
 
-            @if(isset($canSend) && $canSend)
             <div
                 class="input-area"
                 id="inputArea"
-                @if(isset($student) && $student) style="display:block" @endif
+                @if(isset($student) && $student && isset($canSend) && $canSend) style="display:block" @endif
             >
                 <div class="input-toolbar">
                     <button
@@ -1049,8 +1305,9 @@
                         id="messageInput"
                         name="message"
                         placeholder="Write a private message..."
-                        rows="2"
+                        rows="1"
                         aria-label="Message"
+                        oninput="resizeMessageInput(this)"
                     ></textarea>
 
                     <button type="submit" class="send-btn">
@@ -1061,11 +1318,18 @@
                     </button>
                 </form>
             </div>
-            @else
-                @if(isset($student) && $student)
-                    <div class="input-area" style="padding:16px;color:#71837A;font-size:12px">This conversation is read-only because the appointment has been completed or recorded with an outcome. No new messages or calls can be started.</div>
-                @endif
-            @endif
+            <div
+                class="input-area input-area--readonly"
+                id="readOnlyNotice"
+                role="status"
+                aria-live="polite"
+                @if(isset($student) && $student && (!isset($canSend) || !$canSend)) style="display:flex" @endif
+            >
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 9v3m0 4h.01M10.3 4.4L2.9 17.2A2 2 0 004.6 20h14.8a2 2 0 001.7-2.8L13.7 4.4a2 2 0 00-3.4 0z"/>
+                </svg>
+                <span id="readOnlyNoticeText">This conversation is read-only because the appointment’s messaging window has ended or an outcome has been recorded. No new messages or calls can be started.</span>
+            </div>
         </section>
 
 
@@ -1089,73 +1353,8 @@ window.authUserId = {{ auth()->id() }};
 window.authUserInitial = @json(substr(auth()->user()->name, 0, 1));
 </script>
 
-<script src="/js/counselor-chat.js"></script>
-
-<script>
-/*
-|--------------------------------------------------------------------------
-| UI-only helpers
-|--------------------------------------------------------------------------
-| These do not replace the existing chat logic. They only improve the new
-| layout and protect the /counselor/messages empty state.
-*/
-(function () {
-    const root = document.querySelector('.chat-container');
-    const search = document.getElementById('studentSearch');
-
-    if (search) {
-        search.addEventListener('input', function () {
-            const query = this.value.trim().toLowerCase();
-
-            document.querySelectorAll('.student-item').forEach(function (item) {
-                const text = (item.getAttribute('data-search-text') || item.textContent || '').toLowerCase();
-                item.style.display = !query || text.includes(query) ? '' : 'none';
-            });
-        });
-    }
-
-    document.querySelectorAll('.student-item').forEach(function (item) {
-        item.addEventListener('keydown', function (event) {
-            if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                item.click();
-            }
-        });
-    });
-
-    /*
-     * On /counselor/messages there must be NO fake selected student.
-     * This runs after the existing external script and restores the intended
-     * empty state if there is no server-provided preselection.
-     */
-    window.addEventListener('load', function () {
-        if (!root) return;
-
-        const preselected = root.getAttribute('data-preselect-student');
-
-        if (!preselected) {
-            document.querySelectorAll('.student-item.active').forEach(function (item) {
-                item.classList.remove('active');
-            });
-
-            const header = document.getElementById('chatHeader');
-            const messages = document.getElementById('messagesArea');
-            const input = document.getElementById('inputArea');
-            const empty = document.getElementById('emptyState');
-            const studentId = document.getElementById('studentId');
-
-            if (header) header.style.display = 'none';
-            if (messages) {
-                messages.style.display = 'none';
-                messages.innerHTML = '';
-            }
-            if (input) input.style.display = 'none';
-            if (empty) empty.style.display = 'flex';
-            if (studentId) studentId.value = '';
-        }
-    });
-})();
-</script>
+<script src="{{ asset('js/counselor-chat.js') }}?v={{ filemtime(public_path('js/counselor-chat.js')) }}"></script>
+<script src="/js/user-presence.js"></script>
 
 @include('components.video-call-overlay')
 @endsection
