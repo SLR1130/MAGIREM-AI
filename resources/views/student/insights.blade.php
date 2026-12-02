@@ -138,52 +138,154 @@
     .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
     @media (max-width:980px) { .insights-clean-shell-v3 { padding:24px 20px 58px; } .mi-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } .mi-main-grid,.mi-overview-grid,.mi-magi-panel { grid-template-columns:1fr; } }
     @media (max-width:640px) { .insights-clean-shell-v3 { min-width:0; max-width:100%; padding:16px 10px 48px; overflow-x:clip; } .mi-pagebar-v3 { margin-bottom:14px; } .mi-pagebar-v3 h1 { font-size:1.75rem; } .mi-pagebar-v3 p { margin-top:7px; font-size:.82rem; line-height:1.5; } .mi-pagebar-eyebrow-v3 { margin-bottom:7px; font-size:.65rem; } .mi-tabs { top:8px; width:100%; justify-content:flex-start; gap:4px; margin-bottom:16px; padding:4px; border-radius:12px; overscroll-behavior-x:contain; scrollbar-width:none; scroll-padding-inline:4px; } .mi-tabs::-webkit-scrollbar { display:none; } .mi-tab { flex:0 0 auto; min-height:39px; justify-content:center; padding:0 9px; font-size:.72rem; } .mi-tab svg { display:none; } .mi-hero { grid-template-columns:1fr; gap:13px; padding:16px; border-radius:17px; } .mi-hero h2 { font-size:1.35rem; } .mi-hero p { margin-top:8px; font-size:.83rem; line-height:1.5; } .mi-hero-visual { width:64px; height:64px; border-radius:18px; } .mi-hero-visual img { width:48px; height:48px; } .mi-hero-actions,.mi-recommendation-actions { gap:7px; margin-top:13px; } .mi-action { min-height:40px; padding:0 11px; font-size:.78rem; } .mi-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; } .mi-metric { padding:11px; border-radius:13px; } .mi-metric-label,.mi-metric-note { font-size:.69rem; } .mi-metric-value { font-size:1.25rem; } .mi-card,.mi-overview-card,.mi-modern-card,.mi-recommendation-card { min-width:0; padding:13px; border-radius:14px; } .mi-overview-card h3,.mi-recommendation-card h3 { font-size:.98rem; } .mi-overview-card p,.mi-recommendation-card > p { font-size:.82rem; } .mi-section-head,.mi-overview-greeting { display:block; } .mi-pattern { grid-template-columns:1fr; } .mi-history-toolbar { grid-template-columns:1fr; } .mi-history { grid-template-columns:1fr; } .mi-magi-intro { min-height:190px; padding:16px; } }
+    @media (max-width:640px) {
+        .mi-pagebar-v3 p { max-width:38ch; }
+        .mi-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; overflow:visible; }
+        .mi-tab { position:relative; width:100%; min-width:0; min-height:44px; padding:0; }
+        .mi-tab svg { display:block; width:20px; height:20px; }
+        .mi-tab-label { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+        .mi-overview-greeting { margin-bottom:16px; }
+        .mi-overview-greeting h2 { max-width:24ch; font-size:clamp(1.4rem,5.8vw,1.6rem); line-height:1.12; text-wrap:balance; }
+        .mi-overview-greeting p { margin-top:7px; font-size:.82rem; line-height:1.45; }
+        .mi-overview-greeting > .mi-action { display:flex; width:max-content; min-height:40px; margin:12px 0 0 auto; }
+    }
     @media (prefers-reduced-motion:reduce) { .insights-clean-shell-v3 *,.insights-clean-shell-v3 *::before,.insights-clean-shell-v3 *::after { animation-duration:.01ms !important; transition-duration:.01ms !important; scroll-behavior:auto !important; } }
+
+    <style>
+    /* UI/UX enhancements – generated automatically */
+    *:focus-visible {outline: 3px solid var(--color-primary); outline-offset: 2px;}
+    button, .account-profile__button, .au-create, .action-btn-primary, .action-btn-secondary {
+        transition: background 0.2s, transform 0.2s, box-shadow 0.2s;
+    }
+    button:hover, .account-profile__button:hover, .au-create:hover, .action-btn-primary:hover, .action-btn-secondary:hover {
+        transform: translateY(-2px);
+    }
+    .account-profile__field input, .account-profile__field textarea, .au-search input {
+        border-color: var(--color-border-base);
+    }
+    .account-profile__field input:focus-visible, .account-profile__field textarea:focus-visible, .au-search input:focus-visible {
+        outline: 3px solid var(--color-primary);
+        outline-offset: 2px;
+    }
+    </style>
+
 </style>
 
-<div class="insights-clean-shell-v3" data-insights-page>
-    <header class="mi-pagebar-v3"><div class="mi-pagebar-copy-v3"><span class="mi-pagebar-eyebrow-v3">Student wellness</span><h1>MAGI Insights</h1><p>Thoughtful patterns, conversation history, and resources in one calm space—grounded in what you have chosen to record.</p></div></header>
-    <nav class="mi-tabs" role="tablist" aria-label="Insights sections">
-        <button id="overview-tab" type="button" class="mi-tab active" data-mi-section="overview" aria-selected="true" aria-controls="section-overview"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 11.5 12 4l8 7.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg>Overview</button>
-        <button id="trends-tab" type="button" class="mi-tab" data-mi-section="statistics" aria-selected="false" aria-controls="section-statistics"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 19V5m0 14h16M8 16v-4m4 4V8m4 8v-6"/></svg>Trends</button>
-        <button id="conversations-tab" type="button" class="mi-tab" data-mi-section="conversations" aria-selected="false" aria-controls="section-conversations"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.4-4 8-9 8a10 10 0 01-4.25-.95L3 20l1.4-3.72A7.3 7.3 0 013 12c0-4.4 4-8 9-8s9 3.6 9 8z"/></svg>Conversations</button>
-        <button id="recommendations-tab" type="button" class="mi-tab" data-mi-section="recommendations" aria-selected="false" aria-controls="section-recommendations"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 3v18m9-9H3m15.36-6.36L5.64 18.36m0-12.72 12.72 12.72"/></svg>AI Insights</button>
-    </nav>
-
-    <section id="section-overview" class="insight-section active" role="tabpanel" aria-labelledby="overview-tab">
-        <div class="mi-overview-greeting"><div><span class="mi-pagebar-eyebrow-v3">Your space at a glance</span><h2>Good {{ now()->hour < 12 ? 'morning' : (now()->hour < 17 ? 'afternoon' : 'evening') }}, {{ auth()->user()->name }}.</h2><p>{{ now()->format('l, F j') }} · A private view of what you have recorded.</p></div><a class="mi-action" href="{{ route('student.ai-chat') }}">Talk to MAGI <span aria-hidden="true">→</span></a></div>
-        <div class="mi-overview-grid">
-            <article class="mi-overview-card"><div class="mi-card-head"><div><span class="mi-card-kicker">Today’s recorded labels</span><h3>Notice what is present</h3></div><span class="mi-chip">{{ $todayMessages }} {{ $todayMessages === 1 ? 'entry' : 'entries' }}</span></div>@if($todayMessages > 0)<div class="mi-overview-snapshot">@foreach($todayEmotionCounts as $emotion => $count)@if($count > 0)<article><span>{{ ucfirst($emotion) }}</span><strong>{{ $count }}</strong><small>recorded label{{ $count === 1 ? '' : 's' }}</small></article>@endif @endforeach</div><p class="mi-note">These are labels saved with your own entries, not a diagnosis or a measure of your wellbeing.</p>@else<div class="mi-empty"><strong>No entries recorded today</strong><span>Your overview will reflect your activity when you choose to write or chat.</span><a href="{{ route('student.ai-chat') }}">Start a conversation <span aria-hidden="true">→</span></a></div>@endif</article>
-            <article class="mi-overview-card"><div class="mi-card-head"><div><span class="mi-card-kicker">Support context</span><h3>What is next</h3></div><span class="mi-chip" aria-hidden="true">●</span></div>@if($upcomingAppointment)<div class="mi-appointment"><small>Confirmed appointment</small><strong>{{ optional($upcomingAppointment->counselor)->name ?? 'Your counselor' }}</strong><p>{{ optional($upcomingAppointment->appointment_date)->format('l, F j \a\t g:i A') }}</p></div>@else<div class="mi-appointment"><small>No upcoming session</small><strong>Your schedule is clear.</strong><p>Request professional support whenever you feel ready.</p></div>@endif @if($mentalStatus)<div class="mi-overview-snapshot"><article><span>Latest signal</span><strong>{{ $mentalStatus['score'] }}/100</strong><small>Non-clinical wellbeing indicator · {{ $mentalStatus['status'] }}</small></article><article><span>Recorded emotion</span><strong>{{ ucfirst($mentalStatus['emotion'] ?? 'Not available') }}</strong><small>From the latest usage signal</small></article></div>@endif<div class="mi-appointment-actions"><a href="{{ route('student.appointments') }}">View appointments</a><a href="{{ route('student.counselor-directory') }}" class="primary">Find a counselor</a></div></article>
-        </div>
-        <div class="mi-overview-grid" style="margin-top:16px"><article class="mi-overview-card"><div class="mi-card-head"><div><span class="mi-card-kicker">Recent activity</span><h3>Your latest entries</h3></div><a class="mi-modern-link" href="{{ route('student.journal') }}">Open journal <span aria-hidden="true">→</span></a></div>@if($recentEntries->isNotEmpty())<div class="mi-overview-list">@foreach($recentEntries->take(3) as $entry)<div class="mi-overview-list-item"><strong>{{ \Illuminate\Support\Str::limit($entry->entry_text, 90) }}</strong><span>{{ $entry->created_at->diffForHumans() }}</span></div>@endforeach</div>@else<div class="mi-empty"><strong>No recent activity yet</strong><span>Write a private reflection or talk with MAGI when you are ready.</span></div>@endif</article><article class="mi-overview-card"><div class="mi-card-head"><div><span class="mi-card-kicker">Quick actions</span><h3>Keep moving at your pace</h3></div></div><div class="mi-overview-actions"><a href="{{ route('student.journal') }}">Write in journal</a><a href="{{ route('student.coping-toolkit') }}">Open coping toolkit</a><a href="{{ route('student.resources') }}">Browse resources</a><a href="{{ route('student.emergency-resources') }}">Emergency support</a></div></article></div>
-    </section>
-
-    <section id="section-statistics" class="insight-section" role="tabpanel" aria-labelledby="trends-tab" hidden>
-        <div class="mi-hero"><div class="mi-hero-copy"><span class="mi-eyebrow">Your wellness trends</span><h2>Notice what you are recording, at your own pace.</h2><p>Explore activity patterns and recorded labels without turning them into a diagnosis or a score of your wellbeing.</p><div class="mi-hero-actions"><a class="mi-action" href="{{ route('student.ai-chat') }}">Talk to MAGI <span aria-hidden="true">→</span></a><a class="mi-action mi-action--secondary" href="{{ route('student.journal') }}">Write a reflection</a></div></div><div class="mi-hero-visual" aria-hidden="true"><img src="{{ asset('assets/branding/magi-avatar-static.png') }}" alt=""></div></div>
-        <div class="mi-metrics" aria-label="Recorded activity summary"><article class="mi-metric"><span class="mi-metric-label">Recorded observations</span><strong class="mi-metric-value">{{ $totalEntries }}</strong><span class="mi-metric-note">Messages and reflections recorded</span></article><article class="mi-metric"><span class="mi-metric-label">Active days</span><strong class="mi-metric-value">{{ $activeDaysLastSeven }}</strong><span class="mi-metric-note">In the last seven days</span></article><article class="mi-metric"><span class="mi-metric-label">Most recorded label</span><strong class="mi-metric-value" style="font-size:1.18rem">{{ $dominantEmotion ? ucfirst($dominantEmotion) : 'Not enough data' }}</strong><span class="mi-metric-note">Recorded label, not a clinical measure</span></article><article class="mi-metric"><span class="mi-metric-label">This week</span><strong class="mi-metric-value">{{ $thisWeek }}</strong><span class="mi-metric-note">{{ $thisWeek === 1 ? 'conversation' : 'conversations' }}</span></article></div>
-        <div class="mi-main-grid"><article class="mi-card"><div class="mi-card-head"><div><span class="mi-card-kicker">Emotion activity timeline</span><h3>Recorded observations over time</h3></div><span class="mi-chip">{{ $totalConversations }} {{ $totalConversations === 1 ? 'conversation' : 'conversations' }}</span></div><p class="mi-note"><strong>Total Conversations:</strong> {{ $totalConversations }} · Counts reflect labels saved with your own entries. Unknown or missing labels are not filled in.</p>@if(($todayMessages ?? 0) === 0)<p class="mi-note">No emotional signals yet today.</p>@endif<div class="mi-periods" role="group" aria-label="Trend time period"><button type="button" data-trend-period="day" aria-pressed="true">Daily · 7 days</button><button type="button" data-trend-period="week" aria-pressed="false">Weekly · 12 weeks</button><button type="button" data-trend-period="month" aria-pressed="false">Monthly · 12 months</button></div><p id="mi-trend-empty" class="chart-empty-state" @if($trendObservations->isNotEmpty()) hidden @endif>Not enough recorded emotion observations yet. Your chart will appear when observations are available.</p><div class="mi-chart-wrap"><div id="mi-observation-chart" class="mi-chart" aria-label="Recorded observations by time period"></div></div><div id="mi-observation-distribution" class="mi-dist" aria-label="Recorded emotion distribution"></div></article><article class="mi-card"><div class="mi-card-head"><div><span class="mi-card-kicker">Support context</span><h3>What’s coming up</h3></div><span class="mi-chip" aria-hidden="true">●</span></div>@if($upcomingAppointment)<div class="mi-appointment"><small>Confirmed appointment</small><strong>{{ optional($upcomingAppointment->counselor)->name ?? 'Your counselor' }}</strong><p>{{ optional($upcomingAppointment->appointment_date)->format('l, F j \a\t g:i A') }}</p></div>@else<div class="mi-appointment"><small>No upcoming session</small><strong>Your schedule is clear.</strong><p>You can request professional support whenever you feel ready.</p></div>@endif<div class="mi-appointment-actions"><a href="{{ route('student.appointments') }}">View appointments</a><a href="{{ route('student.counselor-directory') }}" class="primary">Find a counselor</a></div></article></div>
-        <div class="mi-pattern" aria-label="Activity patterns"><article><strong>{{ $activeDaysLastSeven }}</strong><span>active {{ $activeDaysLastSeven === 1 ? 'day' : 'days' }} in the last seven</span></article><article><strong>{{ $thisWeekMessages }}</strong><span>{{ $thisWeekMessages === 1 ? 'message' : 'messages' }} recorded this week</span></article><article><strong>{{ $todayMessages }}</strong><span>{{ $todayMessages === 1 ? 'message' : 'messages' }} recorded today</span></article></div>
-    </section>
-
-    <section id="section-conversations" class="insight-section" role="tabpanel" aria-labelledby="conversations-tab" hidden><div class="mi-section-head"><div><span class="mi-pagebar-eyebrow-v3">Private archive</span><h2>Your conversations</h2><p>Revisit meaningful moments and continue where you left off.</p></div><a class="mi-action mi-action--secondary" href="{{ route('student.ai-chat') }}">New conversation <span aria-hidden="true">→</span></a></div><div class="mi-modern-card">@if($insightSessions->isNotEmpty())<div class="mi-history-toolbar"><label class="sr-only" for="mi-history-search">Search conversations</label><input id="mi-history-search" class="mi-history-search" type="search" placeholder="Search titles and messages"><label class="sr-only" for="mi-history-date">Filter by date</label><input id="mi-history-date" class="mi-history-search" type="date" aria-label="Filter by date"><label class="sr-only" for="mi-history-sort">Sort conversations</label><select id="mi-history-sort" class="mi-sort" aria-label="Sort conversations"><option value="recent">Most recent</option><option value="oldest">Oldest</option></select></div>@endif<div class="mi-history" id="mi-history-list">@forelse($insightSessions as $session)@php($firstMessage = $session->entries->first())<article class="mi-history-card" data-history-card data-history-date="{{ optional($session->last_message_at ?? $session->created_at)->format('Y-m-d') }}" data-history-time="{{ optional($session->last_message_at ?? $session->created_at)->timestamp ?? 0 }}"><h3>{{ $session->title ?: 'Conversation' }}</h3><time datetime="{{ optional($session->last_message_at ?? $session->created_at)->toIso8601String() }}">{{ optional($session->last_message_at ?? $session->created_at)->format('M j, Y · g:i A') }}</time>@if($firstMessage)<p>{{ \Illuminate\Support\Str::limit($firstMessage->entry_text, 180) }}</p>@else<p>No message preview available.</p>@endif<a class="mi-modern-link" href="{{ route('student.ai-chat', ['session' => $session->id]) }}">Open conversation <span aria-hidden="true">→</span></a></article>@empty<div class="mi-history-empty"><strong>No conversations yet</strong><p>When you chat with MAGI, your private conversation archive will appear here.</p><a class="mi-action" href="{{ route('student.ai-chat') }}">Talk to MAGI <span aria-hidden="true">→</span></a></div>@endforelse</div>@if($insightSessions->isNotEmpty())<p id="mi-history-no-match" class="mi-history-empty" hidden>No conversations match your search.</p>@endif</div></section>
-
-    <section id="section-recommendations" class="insight-section" role="tabpanel" aria-labelledby="recommendations-tab" hidden><div class="mi-section-head"><div><span class="mi-pagebar-eyebrow-v3">Personalized support</span><h2>MAGI Insights</h2><p>Thoughtful resources and suggestions based on the conversations you choose to share.</p></div></div><div class="mi-magi-panel"><article class="mi-magi-intro"><div><img src="{{ asset('assets/branding/magi-avatar-static.png') }}" alt="MAGI mascot"><h2>A quieter way to find support.</h2><p>MAGI can look for relevant resources in the wellness library when you give current permission. Opening this tab never starts an analysis by itself.</p></div><div class="mi-recommendation-actions"><a class="mi-action" href="{{ route('student.ai-chat') }}">Talk to MAGI <span aria-hidden="true">→</span></a><a class="mi-action mi-action--secondary" href="{{ route('student.resources') }}">Explore resources</a></div></article><article class="mi-recommendation-card"><h3>Recommended for you</h3><p>Only validated resources from the current wellness catalog appear here.</p>@include('student.partials.recommendation-availability', ['recommendationState' => $insightRecommendationState])</article></div></section>
-</div>
+@include('student.partials.insights-compact-styles')
+@include('student.partials.insights-content-compact')
 
 <script>
 (() => {
     const root = document.querySelector('[data-insights-page]'); if (!root) return;
     const sections = ['overview','statistics','conversations','recommendations'];
-    const showSection = (sectionName) => { const section = sections.includes(sectionName) ? sectionName : 'overview'; root.querySelectorAll('.insight-section').forEach((panel) => { const active = panel.id === `section-${section}`; panel.classList.toggle('active', active); panel.hidden = !active; }); root.querySelectorAll('.mi-tab').forEach((tab) => { const active = tab.dataset.miSection === section; tab.classList.toggle('active', active); tab.setAttribute('aria-selected', String(active)); }); if (history.replaceState) history.replaceState(null, '', `#${section}`); };
-    window.showSection = showSection; root.querySelectorAll('.mi-tab').forEach((tab) => tab.addEventListener('click', () => showSection(tab.dataset.miSection)));
-    const observations = @json($trendObservations->map(fn($entry) => ['date' => $entry->created_at->format('Y-m-d'), 'emotion' => $entry->detected_emotion])->values());
-    const chart = root.querySelector('#mi-observation-chart'), dist = root.querySelector('#mi-observation-distribution'), empty = root.querySelector('#mi-trend-empty');
-    const draw = (period) => { if (!chart || !dist || !empty) return; const now = new Date(); now.setHours(0,0,0,0); const bucketCount = period === 'day' ? 7 : 12; const buckets = []; for (let index = bucketCount - 1; index >= 0; index -= 1) { let start = new Date(now); if (period === 'day') start.setDate(start.getDate() - index); if (period === 'week') start.setDate(start.getDate() - ((start.getDay()+6)%7) - (index*7)); if (period === 'month') start = new Date(now.getFullYear(), now.getMonth()-index, 1); const end = new Date(start); if (period === 'day') end.setDate(end.getDate()+1); if (period === 'week') end.setDate(end.getDate()+7); if (period === 'month') end.setMonth(end.getMonth()+1); buckets.push({start,end,items:[]}); } observations.forEach((item) => { const date = new Date(`${item.date}T12:00:00`); const bucket = buckets.find((candidate) => date >= candidate.start && date < candidate.end); if (bucket) bucket.items.push(item); }); const active = buckets.some((bucket) => bucket.items.length > 0); empty.hidden = active; chart.replaceChildren(); dist.replaceChildren(); chart.hidden = !active; dist.hidden = !active; if (!active) return; const max = Math.max(1,...buckets.map((bucket) => bucket.items.length)); buckets.forEach((bucket) => { const group = document.createElement('div'); group.className='mi-bar-group'; const number=document.createElement('strong'); number.textContent=String(bucket.items.length); const bar=document.createElement('div'); bar.className='mi-bar'; bar.style.height=`${Math.max(3,bucket.items.length/max*125)}px`; const label=document.createElement('span'); label.textContent=bucket.start.toLocaleDateString(undefined,{month:'short',...(period==='month'?{year:'2-digit'}:{day:'numeric'})}); const description=`${label.textContent}: ${bucket.items.length} recorded observation${bucket.items.length===1?'':'s'}`; group.setAttribute('aria-label',description); bar.title=description; group.append(number,bar,label); chart.append(group); }); const counts={}; buckets.flatMap((bucket)=>bucket.items).forEach((item)=>{counts[item.emotion]=(counts[item.emotion]||0)+1;}); Object.entries(counts).sort((a,b)=>b[1]-a[1]).forEach(([label,count])=>{const chip=document.createElement('span');chip.className='mi-chip';chip.textContent=`${label}: ${count}`;dist.append(chip);}); };
-    root.querySelectorAll('[data-trend-period]').forEach((button) => button.addEventListener('click', () => { root.querySelectorAll('[data-trend-period]').forEach((item) => item.setAttribute('aria-pressed',String(item===button))); draw(button.dataset.trendPeriod); })); draw('day');
-    const search=root.querySelector('#mi-history-search'), dateFilter=root.querySelector('#mi-history-date'), sort=root.querySelector('#mi-history-sort'), list=root.querySelector('#mi-history-list'), noMatch=root.querySelector('#mi-history-no-match');
-    const filterHistory = () => { if (!list) return; const term=(search?.value||'').trim().toLocaleLowerCase(), date=dateFilter?.value||'', cards=[...list.querySelectorAll('[data-history-card]')]; cards.sort((a,b)=>{const diff=Number(a.dataset.historyTime||0)-Number(b.dataset.historyTime||0); return sort?.value==='oldest'?diff:-diff;}).forEach((card)=>list.append(card)); let shown=0; cards.forEach((card)=>{const visible=card.textContent.toLocaleLowerCase().includes(term)&&(!date||card.dataset.historyDate===date); card.hidden=!visible; if(visible)shown+=1;}); if(noMatch) noMatch.hidden=shown!==0; };
-    search?.addEventListener('input',filterHistory); dateFilter?.addEventListener('change',filterHistory); sort?.addEventListener('change',filterHistory); const hash=window.location.hash.replace('#',''); if(sections.includes(hash)) showSection(hash); else showSection('overview');
+    const showSection = (sectionName, moveFocus = false) => { const section = sections.includes(sectionName) ? sectionName : 'overview'; root.querySelectorAll('.insight-section').forEach((panel) => { const active = panel.id === `section-${section}`; panel.classList.toggle('active', active); panel.hidden = !active; }); root.querySelectorAll('.mi-tab').forEach((tab) => { const active = tab.dataset.miSection === section; tab.classList.toggle('active', active); tab.setAttribute('aria-selected', String(active)); tab.tabIndex = active ? 0 : -1; if (active && moveFocus) tab.focus(); }); if (history.replaceState) history.replaceState(null, '', `#${section}`); };
+    window.showSection = showSection; root.querySelectorAll('.mi-tab').forEach((tab, index, tabs) => { tab.addEventListener('click', () => showSection(tab.dataset.miSection)); tab.addEventListener('keydown', (event) => { let nextIndex = null; if (event.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length; if (event.key === 'ArrowLeft') nextIndex = (index - 1 + tabs.length) % tabs.length; if (event.key === 'Home') nextIndex = 0; if (event.key === 'End') nextIndex = tabs.length - 1; if (nextIndex !== null) { event.preventDefault(); showSection(tabs[nextIndex].dataset.miSection, true); } }); });
+    const nativeTrendCounts = @json($nativeTrendCounts);
+    const nativePeriod = @json($insightsPeriod);
+    const nativeCanvas = root.querySelector('#mi-native-trend-chart');
+    const nativeStatus = root.querySelector('#mi-native-chart-status');
+    const nativeLegend = root.querySelector('#mi-native-chart-legend');
+    const nativeSearch = root.querySelector('#mi-native-search');
+    const nativeCheckboxes = nativeCanvas ? [...root.querySelectorAll('[data-native-label]')] : [];
+    const nativeColors = ['#236b55','#d6ad55','#7a9e88','#6a7fa8','#a66f72'];
+    const drawNativeTrend = () => {
+        if (!nativeCanvas) return;
+        const selected = nativeCheckboxes.filter((input) => input.checked).map((input) => input.value);
+        if (!selected.length) {
+            nativeCheckboxes.filter((input) => input.checked === false).slice(0,3).forEach((input)=>{input.checked=true;});
+        }
+        const labels = nativeCheckboxes.filter((input) => input.checked).map((input) => input.value).slice(0,5);
+        nativeStatus.textContent = labels.length ? `Showing ${labels.map((label)=>label.replace(/_/g,' ')).join(', ')}.` : 'Choose native emotion labels to compare.';
+        if (nativeLegend) {
+            nativeLegend.replaceChildren();
+            labels.forEach((label,labelIndex)=>{
+                const item=document.createElement('span');
+                item.style.setProperty('--legend-color',nativeColors[labelIndex%nativeColors.length]);
+                item.textContent=label.replace(/_/g,' ');
+                nativeLegend.append(item);
+            });
+        }
+        const rect = nativeCanvas.getBoundingClientRect();
+        const width = Math.max(320, Math.round(rect.width || 640));
+        const mobile = width < 500;
+        const height = mobile ? 286 : 250;
+        const ratio = window.devicePixelRatio || 1;
+        nativeCanvas.width = width * ratio;
+        nativeCanvas.height = height * ratio;
+        nativeCanvas.style.height = `${height}px`;
+        const ctx = nativeCanvas.getContext('2d');
+        ctx.setTransform(ratio,0,0,ratio,0,0);
+        ctx.clearRect(0,0,width,height);
+        if (!labels.length) return;
+        const now = new Date();
+        const count = nativePeriod === '7d' ? 7 : 12;
+        const buckets = [];
+        for (let index=count-1; index>=0; index-=1) {
+            let date = new Date(now);
+            if (nativePeriod === '7d') date.setDate(date.getDate()-index);
+            else if (nativePeriod === '12w') date = new Date(now.getFullYear(),now.getMonth(),now.getDate()-((now.getDay()+6)%7)-(index*7));
+            else date = new Date(now.getFullYear(),now.getMonth()-index,1);
+            const key = `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(nativePeriod==='12m'?1:date.getDate()).padStart(2,'0')}`;
+            buckets.push({key,label:nativePeriod==='12m'?date.toLocaleDateString(undefined,{month:'short'}):date.toLocaleDateString(undefined,{month:'short',day:'numeric'})});
+        }
+        const values = labels.map((label)=>buckets.map((bucket)=>Number(nativeTrendCounts[bucket.key]?.[label]||0)));
+        const rawMax = Math.max(1,...values.flat());
+        const magnitude = 10 ** Math.floor(Math.log10(rawMax));
+        const max = Math.ceil(rawMax / magnitude) * magnitude;
+        const left = mobile ? 34 : 44;
+        const right = mobile ? 8 : 16;
+        const top = 14;
+        const bottom = mobile ? 42 : 38;
+        const plotWidth = width-left-right;
+        const plotHeight = height-top-bottom;
+        ctx.font='11px Plus Jakarta Sans, sans-serif';
+        ctx.textAlign='right';
+        ctx.textBaseline='middle';
+        ctx.strokeStyle='#dce7df';
+        ctx.fillStyle='#708078';
+        ctx.lineWidth=1;
+        for(let step=0;step<=4;step+=1){
+            const y=top+plotHeight-(step/4)*plotHeight;
+            ctx.beginPath();
+            ctx.moveTo(left,y);
+            ctx.lineTo(width-right,y);
+            ctx.stroke();
+            ctx.fillText(String(Math.round(max*step/4)),left-8,y);
+        }
+        ctx.textAlign='center';
+        ctx.textBaseline='top';
+        ctx.fillStyle='#708078';
+        buckets.forEach((bucket,index)=>{
+            const every = buckets.length>7 && mobile && index%2!==0;
+            if (every) return;
+            const x=left+(buckets.length===1?plotWidth/2:(index/(buckets.length-1))*plotWidth);
+            ctx.fillText(bucket.label,x,height-bottom+12);
+        });
+        labels.forEach((label,labelIndex)=>{
+            const points=buckets.map((bucket,index)=>({x:left+(buckets.length===1?plotWidth/2:(index/(buckets.length-1))*plotWidth),y:top+plotHeight-(values[labelIndex][index]/max)*plotHeight}));
+            ctx.beginPath();ctx.strokeStyle=nativeColors[labelIndex%nativeColors.length];ctx.lineWidth=mobile?2:2.5;
+            points.forEach((point,index)=>index?ctx.lineTo(point.x,point.y):ctx.moveTo(point.x,point.y));ctx.stroke();
+            ctx.fillStyle=nativeColors[labelIndex%nativeColors.length];points.forEach((point)=>{ctx.beginPath();ctx.arc(point.x,point.y,mobile?2.5:3.5,0,Math.PI*2);ctx.fill();});
+        });
+    };
+    nativeSearch?.addEventListener('input',()=>{
+        const term=nativeSearch.value.trim().toLowerCase();
+        root.querySelectorAll('[data-native-option]').forEach((option)=>{option.hidden=!option.textContent.toLowerCase().includes(term);});
+    });
+    nativeCheckboxes.forEach((input)=>{
+        input.addEventListener('change',()=>{
+            const selected=nativeCheckboxes.filter((item)=>item.checked);
+            if(selected.length>5){input.checked=false;nativeStatus.textContent='Choose no more than five native labels.';return;}
+            drawNativeTrend();
+        });
+    });
+    if(nativeCanvas){const defaults=nativeCheckboxes.filter((input)=>input.closest('[data-native-option]')).slice(0,3);defaults.forEach((input)=>{input.checked=true;});drawNativeTrend();window.addEventListener('resize',drawNativeTrend,{passive:true});}
+    const search=root.querySelector('#mi-history-search'), sort=root.querySelector('#mi-history-sort'), list=root.querySelector('#mi-history-list'), noMatch=root.querySelector('#mi-history-no-match');
+    const filterHistory = () => { if (!list) return; const term=(search?.value||'').trim().toLocaleLowerCase(), cards=[...list.querySelectorAll('[data-history-card]')]; cards.sort((a,b)=>{const diff=Number(a.dataset.historyTime||0)-Number(b.dataset.historyTime||0); return sort?.value==='oldest'?diff:-diff;}).forEach((card)=>list.append(card)); let shown=0; cards.forEach((card)=>{const visible=card.textContent.toLocaleLowerCase().includes(term); card.hidden=!visible; if(visible)shown+=1;}); if(noMatch) noMatch.hidden=shown!==0; };
+    search?.addEventListener('input',filterHistory); sort?.addEventListener('change',filterHistory);
+    const insightsInfo=root.querySelector('#mi-insights-info'), openInfo=root.querySelector('[data-open-insights-info]');
+    openInfo?.addEventListener('click',()=>{ if(typeof insightsInfo?.showModal==='function') insightsInfo.showModal(); });
+    const hash=window.location.hash.replace('#',''); if(sections.includes(hash)) showSection(hash); else showSection('overview');
 })();
 </script>
 @endsection

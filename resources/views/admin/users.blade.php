@@ -214,7 +214,7 @@
     background:#fff;
 }
 .au-tab {
-    min-height:31px;
+    min-height:44px;
     display:inline-flex;
     align-items:center;
     gap:6px;
@@ -224,7 +224,7 @@
     background:transparent;
     color:var(--muted);
     font:inherit;
-    font-size:7.5px;
+    font-size:12px;
     font-weight:800;
     cursor:pointer;
 }
@@ -447,20 +447,21 @@
 </style>
 
 @php
-    $visibleUsers = $users->getCollection();
-    $visibleStudents = $visibleUsers->where('role', 'student')->count();
-    $visibleCounselors = $visibleUsers->where('role', 'counselor')->count();
-    $visibleAdmins = $visibleUsers->where('role', 'admin')->count();
+    $roleFilter = $roleFilter ?? 'all';
+    $roleCounts = $roleCounts ?? ['all' => $users->total(), 'student' => 0, 'counselor' => 0, 'admin' => 0];
 @endphp
 
 <div class="admin-users">
     <header class="au-head">
         <div>
             <span class="au-eyebrow">Identity & access</span>
-            <h1>User management</h1>
+            <h1>{{ $roleFilter === 'student' ? 'Student accounts' : 'User management' }}</h1>
             <p>Find accounts, review their status, and manage users from the directory.</p>
         </div>
 
+        @if(auth()->user()?->canManageAccountReviewers())
+        <a href="{{ route('admin.reviewers.index') }}" class="au-create">Manage reviewers</a>
+        @endif
         <a href="{{ route('admin.create-user') }}" class="au-create">
             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 5v14m7-7H5"/></svg>
             Create new user
@@ -537,11 +538,12 @@
             <input id="adminUserSearch" type="search" aria-label="Search users on this page" placeholder="Search name, email, ID, or specialization..." autocomplete="off">
         </label>
 
-        <div class="au-tabs" aria-label="Filter users on this page by role">
-            <button type="button" class="au-tab active" data-user-role="all" aria-pressed="true">All <span class="au-tab-count">{{ $users->count() }}</span></button>
-            <button type="button" class="au-tab" data-user-role="student" aria-pressed="false">Students <span class="au-tab-count">{{ $visibleStudents }}</span></button>
-            <button type="button" class="au-tab" data-user-role="counselor" aria-pressed="false">Counselors <span class="au-tab-count">{{ $visibleCounselors }}</span></button>
-            <button type="button" class="au-tab" data-user-role="admin" aria-pressed="false">Admins <span class="au-tab-count">{{ $visibleAdmins }}</span></button>
+        <nav class="au-tabs" aria-label="Filter accounts by role">
+            @foreach(['all' => 'All', 'student' => 'Students', 'counselor' => 'Counselors', 'admin' => 'Admins'] as $role => $label)
+                <a class="au-tab {{ $roleFilter === $role ? 'active' : '' }}" href="{{ route('admin.users', ['role' => $role]) }}" @if($roleFilter === $role) aria-current="page" @endif>
+                    {{ $label }} <span class="au-tab-count">{{ number_format((int) ($roleCounts[$role] ?? 0)) }}</span>
+                </a>
+            @endforeach
         </div>
     </section>
 
@@ -552,7 +554,7 @@
         </div>
 
         @if($users->count() > 0)
-            <div class="au-table-wrap" role="region" aria-label="Account directory; scroll horizontally to view all columns" tabindex="0">
+            <div class="au-table-wrap" role="region" aria-label="Account directory; user details are shown as cards on small screens" tabindex="0">
                 <table class="au-table">
                     <thead>
                         <tr>
@@ -570,7 +572,7 @@
                                 data-role="{{ $user->role }}"
                                 data-search="{{ strtolower(($user->name ?? '') . ' ' . ($user->email ?? '') . ' ' . ($user->student_id ?? '') . ' ' . ($user->specialization ?? '') . ' ' . ($user->role ?? '')) }}"
                             >
-                                <td>
+                                <td data-label="User">
                                     <div class="au-person">
                                         <span class="au-avatar">{{ strtoupper(substr($user->name, 0, 1)) }}</span>
                                         <span class="au-person-copy">
@@ -580,11 +582,11 @@
                                     </div>
                                 </td>
 
-                                <td>
+                                <td data-label="Role">
                                     <span class="au-role {{ $user->role }}">{{ ucfirst($user->role) }}</span>
                                 </td>
 
-                                <td>
+                                <td data-label="Context">
                                     @if($user->student_id)
                                         <span class="au-detail">Student ID · {{ $user->student_id }}</span>
                                     @elseif($user->specialization)
@@ -594,7 +596,7 @@
                                     @endif
                                 </td>
 
-                                <td>
+                                <td data-label="Account">
                                     @if($user->id === auth()->id())
                                         <span class="au-current">Current account</span>
                                     @else
@@ -607,7 +609,7 @@
                                     @endif
                                 </td>
 
-                                <td style="text-align:right">
+                                <td data-label="Action" style="text-align:right">
                                     @if($user->id !== auth()->id())
                                         <form method="POST"
                                               action="{{ route('admin.delete-user', $user->id) }}"
@@ -652,21 +654,17 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    const tabs = Array.from(document.querySelectorAll('[data-user-role]'));
     const rows = Array.from(document.querySelectorAll('[data-user-row]'));
     const input = document.getElementById('adminUserSearch');
     const empty = document.getElementById('adminUsersEmpty');
-
-    let activeRole = 'all';
 
     function applyUserFilters() {
         const query = (input?.value || '').trim().toLowerCase();
         let visible = 0;
 
         rows.forEach(function (row) {
-            const matchesRole = activeRole === 'all' || row.dataset.role === activeRole;
             const matchesSearch = !query || (row.dataset.search || '').includes(query);
-            const show = matchesRole && matchesSearch;
+            const show = matchesSearch;
 
             row.style.display = show ? '' : 'none';
             if (show) visible += 1;
@@ -676,19 +674,6 @@ document.addEventListener('DOMContentLoaded', function () {
             empty.style.display = visible === 0 ? 'block' : 'none';
         }
     }
-
-    tabs.forEach(function (tab) {
-        tab.addEventListener('click', function () {
-            activeRole = tab.dataset.userRole;
-
-            tabs.forEach(function (item) {
-                item.classList.toggle('active', item === tab);
-                item.setAttribute('aria-pressed', String(item === tab));
-            });
-
-            applyUserFilters();
-        });
-    });
 
     input?.addEventListener('input', applyUserFilters);
 });

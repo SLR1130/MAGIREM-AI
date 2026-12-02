@@ -32,6 +32,26 @@ class AppointmentLifecycleTest extends TestCase
         $this->assertDatabaseCount('appointment_status_histories', 0);
     }
 
+    public function test_appointment_workspace_has_a_floating_shortcut_to_messages(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)->get(route('counselor.appointments'))
+            ->assertOk()
+            ->assertSee('class="ca-message-fab"', false)
+            ->assertSee('aria-label="Open messages"', false)
+            ->assertSee(route('counselor.messages'), false)
+            ->assertSee('width:48px;height:48px', false)
+            ->assertSee('width:46px;height:46px', false)
+            ->assertSee('.ca-action.message{flex-basis:36px}', false)
+            ->assertSee(':not(.emergency-hero *)', false)
+            ->assertSee(':not(.avd-head *)', false)
+            ->assertSee(':not(.acu-header *)', false)
+            ->assertSee(':not(.profile-header-card *)', false)
+            ->assertSee(':not(.notif-page-header *)', false)
+            ->assertSee(':not(.resource-detail *)', false);
+    }
+
     public function test_completion_requires_verified_evidence_and_records_history(): void
     {
         $counselor = User::factory()->create(['role' => 'counselor']);
@@ -127,7 +147,11 @@ class AppointmentLifecycleTest extends TestCase
         $this->actingAs($counselor)->get(route('counselor.chat', $student->id))
             ->assertOk()
             ->assertSee('read-only')
-            ->assertDontSee('name="message"');
+            ->assertSee('id="readOnlyNotice"', false)
+            ->assertSee('role="status" aria-live="polite"', false)
+            ->assertSee('style="display:flex"', false)
+            ->assertSee('id="readOnlyNoticeText"', false)
+            ->assertSee('id="inputArea"', false);
 
         $this->actingAs($counselor)->getJson(route('counselor.api.student.messages', $student->id))
             ->assertOk()
@@ -137,7 +161,7 @@ class AppointmentLifecycleTest extends TestCase
             'message' => 'This must remain blocked after the grace period.',
         ])->assertForbidden();
     }
-    public function test_video_call_is_limited_to_current_scheduled_window(): void
+    public function test_video_call_can_start_early_and_remains_limited_by_the_grace_period(): void
     {
         $counselor = User::factory()->create(['role' => 'counselor']);
         $student = User::factory()->create(['role' => 'student']);
@@ -145,15 +169,145 @@ class AppointmentLifecycleTest extends TestCase
 
         $this->actingAs($counselor)->postJson(route('video-calls.create'), [
             'callee_id' => $student->id,
-        ])->assertForbidden();
-        $this->assertDatabaseCount('video_calls', 0);
+        ])->assertCreated();
+        $this->assertDatabaseHas('video_calls', [
+            'appointment_id' => $appointment->id,
+            'status' => 'ringing',
+        ]);
 
         $appointment->update(['appointment_date' => now()->subMinutes(5)]);
         $response = $this->actingAs($counselor)->postJson(route('video-calls.create'), [
             'callee_id' => $student->id,
         ])->assertCreated();
         $this->assertNotNull($response->json('call.appointment_id'));
-        $this->assertDatabaseHas('video_calls', ['appointment_id' => $appointment->id]);
+        $this->assertDatabaseCount('video_calls', 2);
+    }
+
+    public function test_video_call_signals_preserve_early_candidates_and_return_answer_to_caller(): void
+    {
+        $counselor = User::factory()->create(['role' => 'counselor']);
+        $student = User::factory()->create(['role' => 'student']);
+        $this->appointment($student, $counselor, now()->addDay());
+
+        $call = $this->actingAs($counselor)
+            ->postJson(route('video-calls.create'), ['callee_id' => $student->id])
+            ->assertCreated()
+            ->json('call');
+        $offerSdp = implode("\r\n", [
+            'v=0',
+            'o=- 241330921 2 IN IP4 127.0.0.1',
+            's=-',
+            't=0 0',
+            'm=audio 9 UDP/TLS/RTP/SAVPF 111',
+            'c=IN IP4 0.0.0.0',
+            'a=mid:0',
+            'a=ssrc:241330921 msid:176ae474-62b1-4898-b09c-015405b4da1d 8f37354b-4a0a-4c2c-a988-777b1b8d45e4',
+            '',
+        ]);
+
+        $this->actingAs($counselor)
+            ->postJson(route('video-calls.signal', $call['id']), [
+                'type' => 'ice',
+                'payload' => [
+                    'candidate' => 'candidate:early',
+                    'sdpMid' => '0',
+                    'sdpMLineIndex' => 0,
+                ],
+            ])->assertCreated();
+
+        $this->actingAs($counselor)
+            ->postJson(route('video-calls.signal', $call['id']), [
+                'type' => 'offer',
+                'payload' => ['type' => 'offer', 'sdp' => $offerSdp],
+            ])->assertCreated();
+
+        $this->actingAs($counselor)
+            ->postJson(route('video-calls.signal', $call['id']), [
+                'type' => 'offer',
+                'payload' => ['type' => 'offer', 'sdp_base64' => base64_encode($offerSdp)],
+            ])->assertCreated();
+
+        $this->actingAs($student)
+            ->postJson(route('video-calls.accept', $call['id']))
+            ->assertOk()
+            ->assertJsonPath('call.status', 'accepted');
+
+        $this->actingAs($student)
+            ->getJson(route('video-calls.signals', $call['id']))
+            ->assertOk()
+            ->assertJsonPath('signals.0.type', 'ice')
+            ->assertJsonPath('signals.0.payload.candidate', 'candidate:early')
+            ->assertJsonPath('signals.1.type', 'offer')
+            ->assertJsonPath('signals.1.payload.sdp', $offerSdp)
+            ->assertJsonPath('signals.2.type', 'offer')
+            ->assertJsonPath('signals.2.payload.sdp', $offerSdp);
+
+        $this->actingAs($student)
+            ->postJson(route('video-calls.signal', $call['id']), [
+                'type' => 'answer',
+                'payload' => ['type' => 'answer', 'sdp_base64' => base64_encode("v=0\r\na=answer\r\n")],
+            ])->assertCreated();
+
+        $this->actingAs($counselor)
+            ->getJson(route('video-calls.signals', $call['id']))
+            ->assertOk()
+            ->assertJsonPath('signals.0.type', 'answer')
+            ->assertJsonPath('signals.0.payload.sdp', "v=0\r\na=answer\r\n");
+    }
+
+    public function test_video_call_signaling_preserves_candidates_sent_before_the_offer_is_received(): void
+    {
+        $counselor = User::factory()->create(['role' => 'counselor']);
+        $student = User::factory()->create(['role' => 'student']);
+        $this->appointment($student, $counselor, now()->addDay());
+
+        $call = $this->actingAs($counselor)
+            ->postJson(route('video-calls.create'), ['callee_id' => $student->id])
+            ->assertCreated()
+            ->json('call');
+
+        $candidate = [
+            'candidate' => 'candidate:early',
+            'sdpMid' => '0',
+            'sdpMLineIndex' => 0,
+        ];
+
+        $this->actingAs($counselor)
+            ->postJson(route('video-calls.signal', $call['id']), [
+                'type' => 'ice',
+                'payload' => $candidate,
+            ])->assertCreated();
+
+        $this->actingAs($counselor)
+            ->postJson(route('video-calls.signal', $call['id']), [
+                'type' => 'offer',
+                'payload' => ['type' => 'offer', 'sdp_base64' => base64_encode("v=0\r\na=offer\r\n")],
+            ])->assertCreated();
+
+        $this->actingAs($student)
+            ->postJson(route('video-calls.accept', $call['id']))
+            ->assertOk()
+            ->assertJsonPath('call.status', 'accepted');
+
+        $this->actingAs($student)
+            ->getJson(route('video-calls.signals', $call['id']))
+            ->assertOk()
+            ->assertJsonPath('signals.0.type', 'ice')
+            ->assertJsonPath('signals.0.payload.candidate', 'candidate:early')
+            ->assertJsonPath('signals.1.type', 'offer')
+            ->assertJsonPath('signals.1.payload.sdp', "v=0\r\na=offer\r\n");
+
+        $this->actingAs($student)
+            ->postJson(route('video-calls.signal', $call['id']), [
+                'type' => 'answer',
+                'payload' => ['type' => 'answer', 'sdp_base64' => base64_encode("v=0\r\na=answer\r\n")],
+            ])->assertCreated();
+
+        $this->actingAs($counselor)
+            ->getJson(route('video-calls.signals', $call['id']))
+            ->assertOk()
+            ->assertJsonPath('signals.0.type', 'answer')
+            ->assertJsonPath('signals.0.payload.sdp', "v=0\r\na=answer\r\n");
     }
 
     public function test_overdue_confirmed_appointment_cannot_start_video_call(): void

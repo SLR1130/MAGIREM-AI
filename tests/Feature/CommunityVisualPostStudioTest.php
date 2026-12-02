@@ -41,7 +41,7 @@ class CommunityVisualPostStudioTest extends TestCase
         ];
     }
 
-    public function test_visual_post_is_server_rendered_and_held_for_review(): void
+    public function test_visual_post_is_server_rendered_and_published_immediately(): void
     {
         Storage::fake('local');
         $author = $this->student('Visual author');
@@ -52,35 +52,32 @@ class CommunityVisualPostStudioTest extends TestCase
             ['image' => UploadedFile::fake()->image('studio-source.jpg', 640, 480)],
         ));
 
-        $response->assertRedirect()->assertSessionHas('success', 'Your post is under review. You can find it in My Posts.');
+        $response->assertRedirect()->assertSessionHas('success', 'Your post is now live in Community Circle.');
         $post = CommunityMessage::where('user_id', $author->id)->latest('id')->firstOrFail();
         $this->assertSame('visual', $post->post_format);
         $this->assertSame('A small step still counts.', $post->visual_text);
         $this->assertIsArray($post->visual_layout);
-        $this->assertFalse($post->is_approved);
-        $this->assertSame('pending', $post->moderation_status);
+        $this->assertTrue($post->is_approved);
+        $this->assertSame('approved', $post->moderation_status);
         $this->assertStringStartsWith('community_media/', (string) $post->image_path);
         $this->assertStringStartsWith('community_visuals/', (string) $post->visual_media_path);
         Storage::disk('local')->assertExists($post->image_path);
         Storage::disk('local')->assertExists($post->visual_media_path);
 
         $this->actingAs($author)->get(route('student.community.image', $post->id))->assertOk();
-        $this->actingAs($viewer)->get(route('student.community.image', $post->id))->assertForbidden();
+        $this->actingAs($viewer)->get(route('student.community.image', $post->id))->assertOk();
     }
 
-    public function test_moderated_visual_post_uses_normal_feed_and_social_interactions(): void
+    public function test_visual_post_uses_normal_feed_and_social_interactions_without_admin_approval(): void
     {
         Storage::fake('local');
         $author = $this->student('Published visual author');
         $viewer = $this->student('Published visual viewer');
-        $admin = User::factory()->create(['role' => 'admin']);
-
         $this->actingAs($author)->post(route('student.community.post'), array_merge(
             $this->visualPayload('Published visual message.'),
             ['image' => UploadedFile::fake()->image('published-source.webp', 500, 500)],
         ));
         $post = CommunityMessage::where('user_id', $author->id)->latest('id')->firstOrFail();
-        $this->actingAs($admin)->post(route('admin.community-moderation.approve', $post->id))->assertRedirect();
         $post->refresh();
         $this->assertTrue($post->is_approved);
         $this->assertSame('approved', $post->moderation_status);
@@ -93,7 +90,7 @@ class CommunityVisualPostStudioTest extends TestCase
         $this->actingAs($viewer)->postJson(route('student.community.reaction', $post->id), ['reaction' => 'like'])
             ->assertOk()->assertJsonPath('like_count', 1);
     }
-    public function test_visual_post_edit_is_owner_only_and_returns_to_review(): void
+    public function test_visual_post_edit_is_owner_only_and_remains_live_immediately(): void
     {
         Storage::fake('local');
         $author = $this->student('Visual editor');
@@ -108,13 +105,13 @@ class CommunityVisualPostStudioTest extends TestCase
         $this->actingAs($other)->post(route('student.community.update', $post->id), array_merge($updated, ['_method' => 'PUT']))
             ->assertForbidden();
         $this->actingAs($author)->post(route('student.community.update', $post->id), array_merge($updated, ['_method' => 'PUT']))
-            ->assertRedirect(route('student.community', ['view' => 'mine', 'status' => 'pending']) . '#my-post-' . $post->id)
-            ->assertSessionHas('success', 'Your visual post was updated and returned to moderation.');
+            ->assertRedirect(route('student.community', ['view' => 'mine', 'status' => 'published']) . '#my-post-' . $post->id)
+            ->assertSessionHas('success', 'Your visual post is now live in Community Circle.');
 
         $post->refresh();
         $this->assertSame('Updated visual text.', $post->visual_text);
-        $this->assertFalse($post->is_approved);
-        $this->assertSame('pending', $post->moderation_status);
+        $this->assertTrue($post->is_approved);
+        $this->assertSame('approved', $post->moderation_status);
         Storage::disk('local')->assertExists($post->visual_media_path);
     }
 
@@ -183,7 +180,7 @@ class CommunityVisualPostStudioTest extends TestCase
             'height' => 1350,
             'background' => 'ivory',
             'layers' => [
-                ['id' => 'photo-main', 'type' => 'image', 'x' => -120, 'y' => 0, 'width' => 1320, 'height' => 1350, 'rotation' => 0, 'opacity' => 1],
+                ['id' => 'photo-main', 'type' => 'image', 'x' => -120, 'y' => 0, 'width' => 1320, 'height' => 1350, 'rotation' => 0, 'opacity' => 1, 'effect' => 'warm'],
                 ['id' => 'text-note', 'type' => 'text', 'text' => 'Small steps still count.', 'x' => 100, 'y' => 520, 'width' => 880, 'height' => 190, 'rotation' => -2, 'opacity' => 1, 'font' => 'lora', 'font_size' => 58, 'color' => '#ffffff', 'bold' => true, 'italic' => false, 'align' => 'center', 'background_color' => '#103f32'],
                 ['id' => 'sticker-heart', 'type' => 'sticker', 'emoji' => '💛', 'x' => 840, 'y' => 120, 'width' => 120, 'height' => 120, 'rotation' => 8, 'opacity' => 0.95],
             ],
@@ -200,10 +197,11 @@ class CommunityVisualPostStudioTest extends TestCase
             'is_anonymous' => 1,
         ]);
 
-        $response->assertCreated()->assertJsonPath('moderation_status', 'pending');
+        $response->assertCreated()->assertJsonPath('moderation_status', 'approved')->assertJsonPath('is_approved', true);
         $post = CommunityMessage::where('user_id', $author->id)->latest('id')->firstOrFail();
         $this->assertSame(2, $post->visual_layout['version']);
         $this->assertCount(3, $post->visual_layout['layers']);
+        $this->assertSame('warm', $post->visual_layout['layers'][0]['effect']);
         $this->assertSame("Small steps still count.\n💛", $post->visual_text);
         $this->assertSame('motivation', $post->category);
         $this->assertSame('sharing', $post->support_label);
@@ -211,6 +209,51 @@ class CommunityVisualPostStudioTest extends TestCase
         $this->assertStringStartsWith('community_media/', (string) $post->image_path);
         $this->assertStringStartsWith('community_visuals/', (string) $post->visual_media_path);
         Storage::disk('local')->assertExists($post->image_path);
+        Storage::disk('local')->assertExists($post->visual_media_path);
+
+        $preview = imagecreatefromstring(Storage::disk('local')->get($post->visual_media_path));
+        $this->assertNotFalse($preview);
+        $this->assertSame(1080, imagesx($preview));
+        $this->assertSame(1350, imagesy($preview));
+        imagedestroy($preview);
+    }
+
+    public function test_freehand_drawing_is_validated_saved_and_rasterized_without_an_upload(): void
+    {
+        Storage::fake('local');
+        $author = $this->student('Canvas artist');
+        $layout = [
+            'version' => 2,
+            'width' => 1080,
+            'height' => 1350,
+            'background' => 'ivory',
+            'layers' => [[
+                'id' => 'draw-one',
+                'type' => 'draw',
+                'x' => 160,
+                'y' => 220,
+                'width' => 300,
+                'height' => 180,
+                'rotation' => 0,
+                'opacity' => 1,
+                'points' => [0, 0, 90, 75, 190, 25, 300, 180],
+                'stroke' => '#f4c84e',
+                'stroke_width' => 18,
+                'draw_style' => 'brush',
+            ]],
+        ];
+
+        $response = $this->actingAs($author)->postJson(route('student.community.post'), [
+            'post_format' => 'visual',
+            'visual_layout' => json_encode($layout),
+        ]);
+
+        $response->assertCreated()->assertJsonPath('moderation_status', 'approved')->assertJsonPath('is_approved', true);
+        $post = CommunityMessage::where('user_id', $author->id)->latest('id')->firstOrFail();
+        $this->assertSame('draw', $post->visual_layout['layers'][0]['type']);
+        $this->assertSame('#f4c84e', $post->visual_layout['layers'][0]['stroke']);
+        $this->assertSame('brush', $post->visual_layout['layers'][0]['draw_style']);
+        $this->assertStringStartsWith('community_visuals/', (string) $post->visual_media_path);
         Storage::disk('local')->assertExists($post->visual_media_path);
 
         $preview = imagecreatefromstring(Storage::disk('local')->get($post->visual_media_path));
@@ -236,6 +279,11 @@ class CommunityVisualPostStudioTest extends TestCase
         $unsupported = $base;
         $unsupported['layers'][0]['type'] = 'html';
         $this->actingAs($author)->postJson(route('student.community.post'), ['post_format' => 'visual', 'visual_layout' => json_encode($unsupported)])
+            ->assertUnprocessable()->assertJsonValidationErrors('visual_layout');
+
+        $invalidStroke = $base;
+        $invalidStroke['layers'][0] = ['id' => 'stroke-one', 'type' => 'draw', 'x' => 0, 'y' => 0, 'width' => 400, 'height' => 120, 'rotation' => 0, 'opacity' => 1, 'points' => [0, 0, 500, 60], 'stroke' => '#f4c84e', 'stroke_width' => 18];
+        $this->actingAs($author)->postJson(route('student.community.post'), ['post_format' => 'visual', 'visual_layout' => json_encode($invalidStroke)])
             ->assertUnprocessable()->assertJsonValidationErrors('visual_layout');
 
         $unbounded = $base;
@@ -305,9 +353,8 @@ class CommunityVisualPostStudioTest extends TestCase
         $post = CommunityMessage::where('user_id', $author->id)->latest('id')->firstOrFail();
         $this->assertFileExists(public_path('assets/emoji/twemoji/64/2764-fe0f.png'));
         $this->assertFileExists(public_path('assets/emoji/twemoji/64/1f469-200d-1f4bb.png'));
-        $this->actingAs(User::findOrFail($author->id))->post(route('admin.community-moderation.approve', $post->id))->assertForbidden();
-        $admin = User::factory()->create(['role' => 'admin']);
-        $this->actingAs($admin)->post(route('admin.community-moderation.approve', $post->id))->assertRedirect();
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('admin.community-moderation.approve'));
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('admin.community-moderation.reject'));
 
         $payload = $this->actingAs($viewer)->getJson(route('student.community.data'))->assertOk()->json();
         $feedPost = collect($payload['posts'])->firstWhere('id', $post->id);
@@ -353,7 +400,7 @@ class CommunityVisualPostStudioTest extends TestCase
         $this->assertDatabaseCount('community_messages', 0);
     }
 
-    public function test_approved_layered_post_serializes_composition_url_and_keeps_source_private_for_other_members_until_approval(): void
+    public function test_layered_post_serializes_composition_url_and_is_available_to_members_when_published(): void
     {
         Storage::fake('local');
         $author = $this->student('Layered source author');
@@ -366,11 +413,8 @@ class CommunityVisualPostStudioTest extends TestCase
             'post_format' => 'visual', 'visual_layout' => json_encode($layout), 'image' => UploadedFile::fake()->image('canvas.jpg', 500, 700),
         ])->assertCreated();
         $post = CommunityMessage::where('user_id', $author->id)->latest('id')->firstOrFail();
-        $this->actingAs($viewer)->get(route('student.community.image', $post->id) . '?composition=1')->assertForbidden();
+        $this->actingAs($viewer)->get(route('student.community.image', $post->id) . '?composition=1')->assertOk();
         $this->actingAs($author)->get(route('student.community.image', $post->id) . '?composition=1')->assertOk();
-
-        $admin = User::factory()->create(['role' => 'admin']);
-        $this->actingAs($admin)->post(route('admin.community-moderation.approve', $post->id))->assertRedirect();
         $payload = $this->actingAs($viewer)->getJson(route('student.community.data'))->assertOk()->json();
         $feedPost = collect($payload['posts'])->firstWhere('id', $post->id);
         $this->assertNotNull($feedPost);
@@ -410,7 +454,7 @@ class CommunityVisualPostStudioTest extends TestCase
         $this->assertSame('An edited and calmer design', $post->visual_layout['layers'][1]['text']);
         $this->assertSame($savedSticker, $post->visual_layout['layers'][2]['emoji']);
         $this->assertEquals(120, $post->visual_layout['layers'][1]['x']);
-        $this->assertFalse($post->is_approved);
+        $this->assertTrue($post->is_approved);
         Storage::disk('local')->assertExists($post->image_path);
         Storage::disk('local')->assertExists($post->visual_media_path);
 

@@ -18,6 +18,9 @@
                 </div>
                 <p class="mt-2 text-sm">Reason: {{ config('community.report_reasons.'.$report->reason, $report->reason) }}</p>
                 <p class="mt-1 text-xs text-gray-500">Submitted {{ $report->created_at->diffForHumans() }} · reporter identity is restricted to moderators.</p>
+                @if($report->reportable_type === 'post')
+                    <a class="mt-2 inline-flex text-sm font-medium text-emerald-800 underline" href="{{ route('student.community', ['moderation' => 'all']) }}#community-post-{{ $report->reportable_id }}">Open post in Community Circle</a>
+                @endif
                 <form method="POST" action="{{ route('admin.community-reports.review', $report->id) }}" class="mt-3 flex flex-wrap gap-2">
                     @csrf
                     <select name="status" aria-label="Report status" class="rounded border px-2 py-1 text-sm">

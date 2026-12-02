@@ -1,0 +1,57 @@
+{
+  "schema": "magirem-model-assets-v1",
+  "assets": {
+    "primary": {
+      "config.json": {
+        "sha256": "e062349fb294a69051f1cc0806c84fa721da8b4c16a65ea4949c3c7548d8e7b5",
+        "bytes": 1035
+      },
+      "id2label.json": {
+        "sha256": "4bf6271bbf06c735bb64822c4c302ffb827a4c9e013957934b33fae198502795",
+        "bytes": 271
+      },
+      "model.safetensors": {
+        "sha256": "76700a16d018eb4619f342a12e7b0e3976e17ee64c46e435f204b6516a6e5ebf",
+        "bytes": 328504568
+      },
+      "tokenizer.json": {
+        "sha256": "2bb1a22cfbe25b8e5a232b7fc4d7fc5073923b45724a5f813b00811bb6620f66",
+        "bytes": 3558642
+      },
+      "tokenizer_config.json": {
+        "sha256": "4438dfb312bba52b460829e8a84ff53282ff9f94e495469193ff0c3723a32c0d",
+        "bytes": 375
+      }
+    },
+    "goemotions": {
+      "config.json": {
+        "sha256": "60db0b3d640dedb02f9a033578ddecb78fa1e72ac67dd9d391606cba0e6cbcf1",
+        "bytes": 1888
+      },
+      "model_quantized.onnx": {
+        "sha256": "0c1981c5b479674747911c8e2228f0c4ec90bf47bf66e830f7d4fc62be082958",
+        "bytes": 125397543
+      },
+      "merges.txt": {
+        "sha256": "fe36cab26d4f4421ed725e10a2e9ddb7f799449c603a96e7f29b5a3c82a95862",
+        "bytes": 456356
+      },
+      "special_tokens_map.json": {
+        "sha256": "06e405a36dfe4b9604f484f6a1e619af1a7f7d09e34a8555eb0b77b66318067f",
+        "bytes": 280
+      },
+      "tokenizer.json": {
+        "sha256": "90e2336a1cdacffe5d4328ab323aa9e5c33889026e4e4881323bebdeeb0e179d",
+        "bytes": 2108856
+      },
+      "tokenizer_config.json": {
+        "sha256": "6735f2f38dc5399eb76a2c20dcba3ef27a9b2fbba0d05b6e2966038f28aefcf9",
+        "bytes": 380
+      },
+      "vocab.json": {
+        "sha256": "ed19656ea1707df69134c4af35c8ceda2cc9860bf2c3495026153a133670ab5e",
+        "bytes": 798293
+      }
+    }
+  }
+}

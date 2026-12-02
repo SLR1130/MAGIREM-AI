@@ -1,0 +1,35 @@
+{
+  "status": "readiness_only",
+  "dataset": {
+    "status": "pending"
+  },
+  "validation": {
+    "status": "pending"
+  },
+  "agreement": {
+    "status": "pending"
+  },
+  "calibration": {
+    "status": "pending",
+    "reason": "No independently reviewed validation data supplied."
+  },
+  "methodology": {
+    "description": "Independent human review; split-validated native, shared and canonical label evaluation. Validation-only descriptive calibration; no operational threshold changes.",
+    "coverage": "Fraction of selected rows with usable scope annotations; calibration coverage is fraction with usable scores and annotations.",
+    "confidence": "Scores are model outputs, not demonstrated probabilities of correctness."
+  },
+  "limitations": [
+    "No scientific performance claims without independently reviewed, institutionally approved data.",
+    "Raw score calibration must use validation data only.",
+    "English-trained GoEmotions is experimental for Filipino and Taglish.",
+    "Reviewer approval fields are assertions and require independent provenance verification.",
+    "Unsupported predictions are grouped and counted as false positives."
+  ],
+  "model_configuration": {
+    "six_class": "local MAGIREM deployable DistilRoBERTa six-class checkpoint",
+    "goemotions": "SamLowe roberta-base-go_emotions INT8 ONNX",
+    "goemotions_revision": "90ee0c1c4796d370e68968687b8ba51fc11224f4",
+    "fusion": "existing fuse_emotions; operational flags required",
+    "taxonomy_version": "1.0.0"
+  }
+}

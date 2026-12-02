@@ -2,6 +2,32 @@
 
 return [
 
+    'video_calls' => [
+        'turn_shared_secret' => env('VIDEO_CALL_TURN_SHARED_SECRET'),
+        'turn_urls' => array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) env('VIDEO_CALL_TURN_URLS', ''))
+        ))),
+        'ice_servers' => array_values(array_filter([
+            [
+                'urls' => array_values(array_filter(array_map(
+                    'trim',
+                    explode(',', (string) env('VIDEO_CALL_STUN_URLS', 'stun:stun.l.google.com:19302'))
+                ))),
+            ],
+            env('VIDEO_CALL_TURN_URLS') && env('VIDEO_CALL_TURN_USERNAME') && env('VIDEO_CALL_TURN_CREDENTIAL')
+                ? [
+                    'urls' => array_values(array_filter(array_map(
+                        'trim',
+                        explode(',', (string) env('VIDEO_CALL_TURN_URLS'))
+                    ))),
+                    'username' => env('VIDEO_CALL_TURN_USERNAME'),
+                    'credential' => env('VIDEO_CALL_TURN_CREDENTIAL'),
+                ]
+                : null,
+        ], static fn (?array $server): bool => !empty($server['urls']))),
+    ],
+
     'microsoft' => [
         // Microsoft registration remains disabled until MinSU supplies an
         // approved single-tenant Entra application registration.
@@ -14,6 +40,11 @@ return [
     ],
 
     'account_verification' => [
+        // Explicitly designated administrators who may manage reviewer grants.
+        'head_admin_user_ids' => array_values(array_unique(array_filter(array_map(
+            static fn (string $id): int => ctype_digit(trim($id)) ? (int) trim($id) : 0,
+            explode(',', (string) env('ACCOUNT_VERIFICATION_HEAD_ADMIN_IDS', '')),
+        ), static fn (int $id): bool => $id > 0))),
         // Explicitly scoped, localhost-only visual/functional test mode. This
         // never substitutes for institution-approved privacy configuration.
         'local_registration_preview' => filter_var(env('LOCAL_REGISTRATION_PREVIEW', false), FILTER_VALIDATE_BOOL),
@@ -42,6 +73,17 @@ return [
             explode(',', (string) env('ACCOUNT_VERIFICATION_ID_RETENTION_STATUSES', '')),
         )))),
         'id_retention_enforcement_enabled' => filter_var(env('ACCOUNT_VERIFICATION_ID_RETENTION_ENFORCEMENT_ENABLED', false), FILTER_VALIDATE_BOOL),
+    ],
+
+    // A system administrator is not automatically guidance personnel. An
+    // administrator may enter counselor casework only after explicit
+    // institutional approval and a per-account allowlist grant.
+    'guidance_access' => [
+        'admin_casework_approved' => filter_var(env('GUIDANCE_ADMIN_CASEWORK_APPROVED', false), FILTER_VALIDATE_BOOL),
+        'authorized_admin_user_ids' => array_values(array_unique(array_filter(array_map(
+            static fn (string $id): int => ctype_digit(trim($id)) ? (int) trim($id) : 0,
+            explode(',', (string) env('GUIDANCE_ADMIN_CASEWORK_USER_IDS', '')),
+        ), static fn (int $id): bool => $id > 0))),
     ],
 
     /*
@@ -111,7 +153,9 @@ return [
         'proxy' => env('WELLNESS_SEARCH_PROXY', ''),
     ],
     'mindcare_ml' => [
-        'url' => env('MINDCARE_ML_API_URL', 'http://127.0.0.1:5000'),
+        // Port 5021 is the upgraded hybrid runtime; local .env files may
+        // explicitly override this for an approved local service.
+        'url' => env('MINDCARE_ML_API_URL', 'http://127.0.0.1:5021'),
         // Chat reliability is deliberately separate from short-lived HMAC claims.
         // The browser must never infer service availability from a timeout alone.
         'chat' => [
@@ -129,7 +173,7 @@ return [
             'lock_seconds' => env('MINDCARE_CHAT_LOCK_SECONDS', 150),
         ],
         'inference_bridge' => [
-            'url' => env('MINDCARE_INFERENCE_BRIDGE_URL', 'http://127.0.0.1:5000'),
+            'url' => env('MINDCARE_INFERENCE_BRIDGE_URL', 'http://127.0.0.1:5021'),
             'secret' => env('MINDCARE_INFERENCE_BRIDGE_SECRET'),
             'connect_timeout' => env('MINDCARE_INFERENCE_BRIDGE_CONNECT_TIMEOUT', 5),
             'request_timeout' => env('MINDCARE_INFERENCE_BRIDGE_TIMEOUT', 100),
@@ -153,6 +197,27 @@ return [
             'enabled' => env('MINDCARE_DETAILED_EMOTION_RESPONSE_PILOT_ENABLED', false),
             'approved' => env('MINDCARE_DETAILED_EMOTION_RESPONSE_PILOT_APPROVED', false),
             'account_id' => env('MINDCARE_DETAILED_EMOTION_RESPONSE_PILOT_ACCOUNT_ID', ''),
+        ],
+        // GoEmotions is an opt-in local multilabel classifier. Both gates are
+        // off by default so existing production behavior remains unchanged.
+        'goemotions' => [
+            'enabled' => env('GOEMOTIONS_ENABLED', false),
+            'shadow_mode' => env('GOEMOTIONS_SHADOW_MODE', false),
+            'model' => env('GOEMOTIONS_MODEL', 'SamLowe/roberta-base-go_emotions'),
+            'threshold' => env('GOEMOTIONS_THRESHOLD', 0.5),
+            'max_labels' => env('GOEMOTIONS_MAX_LABELS', 5),
+            'local_files_only' => env('GOEMOTIONS_LOCAL_FILES_ONLY', false),
+        ],
+        'hybrid_emotion' => [
+            'enabled' => env('HYBRID_EMOTION_FUSION_ENABLED', false),
+            'override_threshold' => env('HYBRID_GOEMOTIONS_OVERRIDE_THRESHOLD', 0.70),
+            'base_uncertain_threshold' => env('HYBRID_BASE_UNCERTAIN_THRESHOLD', 0.50),
+            // `demo` keeps the restricted synthetic pilot gate. Set to
+            // `consented_students` only for an authorized capstone deployment;
+            // the server-side consent and active/approved-student checks still apply.
+            'scope' => env('MAGIREM_HYBRID_SCOPE', 'demo'),
+            // Positive numeric user IDs, assigned only to approved synthetic demo accounts.
+            'demo_user_ids' => env('MAGIREM_HYBRID_DEMO_USER_IDS', ''),
         ],
         'phase4a' => [
             'enabled' => env('MINDCARE_PHASE4A_AUTH_ENABLED', false),

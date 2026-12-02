@@ -5,7 +5,7 @@
     </a>
     <a class="msc-home-feature" href="{{ $guest ? route('login') : route('student.journal') }}" data-msc-reveal data-msc-spotlight data-msc-tilt style="--msc-card-order:1;--msc-reveal-order:1">
         <span class="msc-home-feature__icon msc-home-feature__icon--gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M4 19.5c2.5-1.5 5.3-1.5 8 .1 2.7-1.6 5.5-1.6 8-.1V4.5c-2.7-1.6-5.3-1.6-8 0-2.7-1.6-5.3-1.6-8 0v15Z"/><path d="M12 4.5v15"/></svg></span>
-        <span class="msc-home-feature__body"><strong>My Journal</strong><span>A private place to write, reflect, and revisit entries.</span></span><span class="msc-home-feature__arrow" aria-hidden="true">&rarr;</span>
+        <span class="msc-home-feature__body"><strong>My Notes</strong><span>A simple place to write and revisit your notes.</span></span><span class="msc-home-feature__arrow" aria-hidden="true">&rarr;</span>
     </a>
     <a class="msc-home-feature" href="{{ $guest ? route('login') : route('student.appointments') }}" data-msc-reveal data-msc-spotlight data-msc-tilt style="--msc-card-order:2;--msc-reveal-order:2">
         <span class="msc-home-feature__icon msc-home-feature__icon--blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18m-13 5h3"/></svg></span>

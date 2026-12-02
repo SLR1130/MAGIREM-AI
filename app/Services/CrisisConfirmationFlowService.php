@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Log;
  * CrisisConfirmationFlowService
  * 
  * Manages the confirmation conversation state for ambiguous crisis messages.
- * When Gemma flags a message as NEEDS_CONFIRMATION, this service:
+ * When the contextual Gemini assessment flags a message as NEEDS_CONFIRMATION, this service:
  * 
  * 1. Stores the session state (awaiting_confirmation)
  * 2. Returns a clarification question to the user
@@ -36,19 +36,19 @@ class CrisisConfirmationFlowService
      * Initialize confirmation flow for an ambiguous message
      * 
      * @param AIConversationSession $session
-     * @param array $gemmaAssessment From CrisisContextualAssessmentService
+     * @param array $assessment From CrisisContextualAssessmentService
      * @return void
      */
-    public function initializeConfirmation(AIConversationSession $session, array $gemmaAssessment): void
+    public function initializeConfirmation(AIConversationSession $session, array $assessment): void
     {
         // Store the original assessment in session metadata for reference
         $metadata = $session->session_metadata ?? [];
         $metadata['last_assessment'] = [
             'timestamp' => now()->toIso8601String(),
-            'risk_category' => $gemmaAssessment['risk_category'] ?? 'NEEDS_CONFIRMATION',
-            'confidence' => $gemmaAssessment['confidence'] ?? 0.5,
-            'reason' => $gemmaAssessment['reason'] ?? 'Assessment pending',
-            'clarification_question' => $gemmaAssessment['clarification_question'] ?? null,
+            'risk_category' => $assessment['risk_category'] ?? 'NEEDS_CONFIRMATION',
+            'confidence' => $assessment['confidence'] ?? 0.5,
+            'reason' => $assessment['reason'] ?? 'Assessment pending',
+            'clarification_question' => $assessment['clarification_question'] ?? null,
         ];
         
         $session->update([
@@ -58,7 +58,7 @@ class CrisisConfirmationFlowService
         
         Log::info('[CONFIRMATION_INITIALIZED]', [
             'session_id' => $session->id,
-            'question' => $gemmaAssessment['clarification_question'] ?? 'Awaiting confirmation',
+            'question' => $assessment['clarification_question'] ?? 'Awaiting confirmation',
         ]);
     }
     
@@ -99,7 +99,7 @@ class CrisisConfirmationFlowService
     {
         $previousAssessment = $session->session_metadata['last_assessment'] ?? [];
         
-        // Map Gemma's risk_category to crisis level
+        // Map the contextual assessment's risk category to crisis level.
         $crisisContextualService = app(CrisisContextualAssessmentService::class);
         $resolvedCrisisLevel = $crisisContextualService->mapToCrisisLevel($reassessment['risk_category'] ?? 'SAFE');
         

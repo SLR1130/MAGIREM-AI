@@ -25,7 +25,8 @@ class Appointment extends Model
         'outcome_verified_at',
         'outcome_verified_by',
         'session_started_at',
-        'session_ended_at'
+        'session_ended_at',
+        'student_ready_at',
     ];
 
     protected $casts = [
@@ -34,7 +35,8 @@ class Appointment extends Model
         'created_from_crisis' => 'boolean',
         'outcome_verified_at' => 'datetime',
         'session_started_at' => 'datetime',
-        'session_ended_at' => 'datetime'
+        'session_ended_at' => 'datetime',
+        'student_ready_at' => 'datetime',
     ];
 
     public function student()

@@ -236,6 +236,8 @@
     @media(prefers-reduced-motion:reduce){.support-directory-chevron{transition:none}}
     @media(max-width:620px){.wellness-hero-art{inset:0 0 0 48%}}
     .wellness-provider-fallback{display:inline-flex;align-items:center;gap:.3rem;margin-left:.45rem;color:#145544;font-size:.8rem;font-weight:800;text-decoration:underline;text-underline-offset:2px}
+    .resource-image-credit{margin:.25rem 1rem .75rem;color:#64756c;font-size:.72rem;line-height:1.45}.resource-image-credit a{color:#17634e;font-weight:750;text-decoration:underline;text-underline-offset:2px}
+    @media(max-width:620px){.resource-image-credit{margin:.25rem .8rem .7rem;font-size:.7rem}}
     @media(max-width:620px){.article-card{min-height:0}.article-card-main{padding:.75rem .8rem 0}.article-card .resource-actions{padding:.2rem .8rem .8rem}.article-card .resource-description{-webkit-line-clamp:4}.article-card h3{font-size:.96rem}.article-card .article-read-cue{padding-top:.6rem;font-size:.74rem}.result-group-heading h3{font-size:1.1rem}}
 </style>
 
@@ -244,7 +246,7 @@
 
     <section class="wellness-hero" aria-labelledby="wellness-title" data-wellness-reveal>
         <div class="wellness-hero-copy-wrap">
-            <span class="wellness-eyebrow">Wellness resource library</span>
+            <span class="wellness-eyebrow">Local educational resources · Wellness resource library</span>
             <h1 id="wellness-title">Wellness, at your pace.</h1>
             <p class="wellness-hero-copy">Helpful reads, calming audio, and practical tools for student life.</p>
         </div>
@@ -385,7 +387,7 @@
                     <article class="resource-card article-card">
                         @if(!empty($result['thumbnail']) && !empty($result['thumbnail_is_permitted']))
                             <a class="article-card-main" href="{{ $result['url'] }}" target="_blank" rel="noopener noreferrer" data-open-article data-reader-title="{{ $result['title'] }}" data-reader-provider="{{ $result['provider'] }}" data-reader-author="{{ $result['author'] ?? '' }}" data-reader-date="{{ $result['date'] ?? '' }}" data-reader-kind="{{ $result['reader_content_kind'] ?? 'Source preview' }}" data-reader-note="{{ $result['reader_note'] ?? 'Open the official source to review the available content and access terms.' }}" data-reader-url="{{ $result['url'] }}">
-                                <div class="resource-media"><img class="resource-thumb" loading="lazy" decoding="async" src="{{ $result['thumbnail'] }}" alt="Image supplied by {{ $result['provider'] }}" data-image-fallback data-media-kind="web"></div>
+                                <div class="resource-media"><img class="resource-thumb" loading="lazy" decoding="async" src="{{ $result['thumbnail'] }}" alt="{{ $result['thumbnail_alt'] ?? 'Figure from ' . $result['title'] }}" data-image-fallback data-media-kind="web"></div>
                                 <div class="resource-card-body"><div class="resource-badge-row"><span class="resource-badge public">{{ $result['provider'] }}</span><span class="resource-badge">{{ $result['category'] }}</span></div><h3>{{ $result['title'] }}</h3>
                                     @if($result['summary'])<p class="resource-description">{{ $result['summary'] }}</p>@endif
                                     <p class="resource-attribution">{{ $result['organization'] ?? $result['provider'] }}@if(!empty($result['date'])) &middot; {{ $result['date'] }}@endif</p><span class="article-read-cue">Read preview in MAGIREM AI <span aria-hidden="true">&rarr;</span></span>
@@ -398,6 +400,9 @@
                                     <p class="resource-attribution">{{ $result['organization'] ?? $result['provider'] }}@if(!empty($result['date'])) &middot; {{ $result['date'] }}@endif</p><span class="article-read-cue">Read preview in MAGIREM AI <span aria-hidden="true">&rarr;</span></span>
                                 </div>
                             </a>
+                        @endif
+                        @if(!empty($result['thumbnail']) && !empty($result['thumbnail_attribution']) && !empty($result['thumbnail_license_url']))
+                            <p class="resource-image-credit">{{ $result['thumbnail_attribution'] }} <a href="{{ $result['thumbnail_license_url'] }}" target="_blank" rel="noopener noreferrer">License terms</a></p>
                         @endif
                         <div class="resource-actions"><a class="resource-link external" href="{{ $result['url'] }}" target="_blank" rel="noopener noreferrer">{{ $result['provider'] === 'MedlinePlus' ? 'Open full topic at MedlinePlus' : ($result['provider'] === 'Europe PMC' ? 'Open Europe PMC record' : 'Open source') }}</a></div>
                         <template data-reader-content>{{ $result['reader_content'] ?? '' }}</template>
@@ -485,7 +490,7 @@
     <details class="wellness-section support-directory" id="support-directory" data-wellness-reveal>
         <summary class="support-directory-summary"><span><strong>Trusted support directory</strong><small>Organizations and help options</small></span><span class="support-directory-chevron" aria-hidden="true">+</span></summary>
         <div class="support-directory-content" aria-labelledby="support-title">
-            <div class="wellness-section-head"><div><h2 id="support-title">Trusted support &amp; organizations</h2></div><a class="wellness-section-action" href="{{ route('student.counseling-requests') }}">Request university counseling <span aria-hidden="true">&rarr;</span></a></div>
+            <div class="wellness-section-head"><div><h2 id="support-title">Trusted support &amp; organizations</h2></div><div style="display:flex;gap:.8rem;flex-wrap:wrap;justify-content:flex-end"><a class="wellness-section-action" href="{{ route('student.coping-toolkit') }}">Coping Toolkit <span aria-hidden="true">&rarr;</span></a><a class="wellness-section-action" href="{{ route('student.counseling-requests') }}">Request university counseling <span aria-hidden="true">&rarr;</span></a></div></div>
             <p class="support-note">Confirm current services directly. For immediate danger, use <a href="{{ route('student.emergency-resources') }}">Emergency Resources</a>.</p>
             <div class="support-grid">
                 @foreach($supportOrganizations as $organization)
@@ -838,14 +843,43 @@
     function safeThumbnail(value) {
         const safe = allowedHttps(value);
         if (!safe) return null;
-        try { return new URL(safe).hostname === 'i.ytimg.com' ? safe : null; } catch (_) { return null; }
+        try {
+            const url = new URL(safe);
+            if (url.username || url.password || (url.port && url.port !== '443')) return null;
+            if (url.hostname === 'i.ytimg.com') return safe;
+            return url.hostname === 'cdn.ncbi.nlm.nih.gov'
+                && /^\/pmc\/blobs\/[a-f0-9]+\/\d+\/[a-f0-9]+\/[A-Za-z0-9._-]+\.(?:jpe?g|png|webp)$/i.test(url.pathname)
+                ? safe
+                : null;
+        } catch (_) { return null; }
+    }
+    function safeThumbnailLicense(value) {
+        const safe = allowedHttps(value);
+        if (!safe) return null;
+        try {
+            const url = new URL(safe);
+            return url.hostname === 'creativecommons.org'
+                && ['/licenses/by/3.0/', '/licenses/by/4.0/', '/publicdomain/zero/1.0/'].includes(url.pathname)
+                && !url.search && !url.hash && !url.username && !url.password
+                ? safe
+                : null;
+        } catch (_) { return null; }
+    }
+    function articleImageCredit(item) {
+        const licenseUrl = safeThumbnailLicense(item.image_license_url);
+        if (!item.image_attribution || !licenseUrl || !safeThumbnail(item.image)) return null;
+        const credit = text('p', item.image_attribution, ['resource-image-credit']);
+        const link = document.createElement('a');
+        link.href = licenseUrl; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'License terms';
+        credit.append(document.createTextNode(' '), link);
+        return credit;
     }
     function mediaFor(item, kind) {
         const media = element('div', ['resource-media']);
         const imageUrl = safeThumbnail(item.image);
         if (!imageUrl) return typeMark(kind);
         const image = document.createElement('img');
-        image.className = 'resource-thumb'; image.loading = 'lazy'; image.decoding = 'async'; image.alt = kind === 'videos' ? `YouTube thumbnail for ${item.title}` : '';
+        image.className = 'resource-thumb'; image.loading = 'lazy'; image.decoding = 'async'; image.alt = kind === 'videos' ? `YouTube thumbnail for ${item.title}` : (item.image_alt || '');
         image.src = imageUrl;
         image.addEventListener('error', () => media.replaceWith(typeMark(kind)), {once: true});
         media.append(image);
@@ -884,6 +918,8 @@
             main.append(cardBody());
             const cue = text('span', 'Read preview in MAGIREM AI →', ['article-read-cue']);
             main.append(cue); card.append(main);
+            const imageCredit = articleImageCredit(item);
+            if (imageCredit) card.append(imageCredit);
             const actions = element('div', ['resource-actions']);
             const sourceLabel = provider === 'MedlinePlus' ? 'Open full topic at MedlinePlus' : (provider === 'Europe PMC' ? 'Open Europe PMC record' : 'Open source');
             addLink(actions, sourceLabel, item.source_url, ['external']); card.append(actions);

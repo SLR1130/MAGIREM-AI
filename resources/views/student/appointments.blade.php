@@ -425,6 +425,10 @@
         flex-wrap:wrap;
         margin-top:13px;
     }
+      .msa-ready-form { display:inline-flex; margin:0; }
+      .msa-ready-state { align-self:center; color:var(--a-forest); font-size:11px; font-weight:800; }
+      .msa-ready-button { min-height:42px; cursor:pointer; }
+      .msa-ready-button:focus-visible { outline:3px solid #D5A72C; outline-offset:2px; }
 
     .msa-empty {
         display:flex;
@@ -537,9 +541,54 @@
         .msa-head-actions { width:100%; }
     }
 
-    @media(max-width:520px) {
-        .msa-hero { padding:24px 21px; }
-        .msa-card,.msa-guide { padding:17px; }
+        .msa-message-fab {
+            position:fixed;
+            right:26px;
+            bottom:26px;
+            z-index:1060;
+            width:48px;
+            height:48px;
+            display:grid;
+            place-items:center;
+            border:1px solid rgba(255,255,255,.32);
+            border-radius:50%;
+            background:#103f32;
+            color:#fff !important;
+            box-shadow:0 12px 30px rgba(16,63,50,.28);
+            text-decoration:none;
+            transition:transform .18s var(--a-ease),background .18s ease,box-shadow .18s ease;
+        }
+
+        .msa-message-fab svg { width:20px;height:20px; }
+        .msa-message-fab:hover { transform:translateY(-3px);background:#236b55;box-shadow:0 16px 34px rgba(16,63,50,.34); }
+        .msa-message-fab:focus-visible { outline:3px solid var(--a-gold);outline-offset:3px; }
+        .msa-message-fab-label {
+            position:absolute;
+            right:calc(100% + 10px);
+            padding:8px 11px;
+            border:1px solid var(--a-line);
+            border-radius:9px;
+            background:#fff;
+            color:var(--a-forest);
+            font-size:12px;
+            font-weight:800;
+            white-space:nowrap;
+            box-shadow:0 6px 18px rgba(16,63,50,.12);
+            opacity:0;
+            pointer-events:none;
+            transform:translateX(4px);
+            transition:opacity .16s ease,transform .16s ease;
+        }
+        .msa-message-fab:hover .msa-message-fab-label,
+        .msa-message-fab:focus-visible .msa-message-fab-label { opacity:1;transform:translateX(0); }
+
+        @media(max-width:990px) {
+            .msa-message-fab { right:18px;bottom:calc(82px + env(safe-area-inset-bottom));width:46px;height:46px; }
+        }
+
+        @media(max-width:520px) {
+            .msa-hero { padding:24px 21px; }
+            .msa-card,.msa-guide { padding:17px; }
         .msa-head-actions .msa-btn { flex:1 1 170px;justify-content:center; }
         .msa-history-row { grid-template-columns:1fr;gap:7px; }
         .msa-history-date { text-align:left; }
@@ -594,8 +643,8 @@
                             <span class="msa-status">Confirmed</span>
                         </div>
                         <div class="msa-meta-grid">
-                            <div class="msa-meta"><span>Date</span><strong>{{ $appointment->appointment_date->format('l, F j, Y') }}</strong></div>
-                            <div class="msa-meta"><span>Time</span><strong>{{ $appointment->time_slot }}</strong></div>
+                            <div class="msa-meta"><span>Date</span><strong>{{ $appointment->appointment_date->copy()->timezone(config('appointments.timezone'))->format('l, F j, Y') }}</strong></div>
+                            <div class="msa-meta"><span>Time</span><strong>{{ $appointment->appointment_date->copy()->timezone(config('appointments.timezone'))->format('g:i A') }}</strong></div>
                             <div class="msa-meta"><span>Session type</span><strong>{{ ucfirst($appointment->category ?? 'General') }}</strong></div>
                             <div class="msa-meta"><span>Counselor email</span><strong>{{ $appointment->counselor->email ?? 'Not available' }}</strong></div>
                         </div>
@@ -604,6 +653,20 @@
                             <p>{{ $appointment->reason ?: 'No notes were added for this appointment.' }}</p>
                         </div>
                         <div class="msa-card-actions">
+                            @if($appointment->student_ready_at)
+                                <span class="msa-ready-state" role="status">You are marked ready</span>
+                                <form action="{{ route('student.appointments.readiness', $appointment->id) }}" method="POST" class="msa-ready-form">
+                                    @csrf
+                                    <input type="hidden" name="ready" value="0">
+                                    <button type="submit" class="msa-btn msa-btn-secondary msa-ready-button">Withdraw readiness</button>
+                                </form>
+                            @elseif($appointment->can_indicate_readiness)
+                                <form action="{{ route('student.appointments.readiness', $appointment->id) }}" method="POST" class="msa-ready-form">
+                                    @csrf
+                                    <input type="hidden" name="ready" value="1">
+                                    <button type="submit" class="msa-btn msa-btn-primary msa-ready-button">I'm Ready</button>
+                                </form>
+                            @endif
                             <a href="{{ route('student.counseling-requests') }}" class="msa-btn msa-btn-secondary">View request</a>
                             <a href="{{ route('student.counselor-directory') }}" class="msa-btn msa-btn-secondary">Counselor directory</a>
                         </div>
@@ -633,16 +696,19 @@
             <div class="msa-history-list">
                 @foreach($historyAppointments as $historyAppointment)
                     @php
-                        $historyDate = $historyAppointment->appointment_date ?: $historyAppointment->preferred_date;
+                        $historyPending = $historyAppointment->status === 'pending';
+                        $historyDate = $historyPending
+                            ? $historyAppointment->preferred_date
+                            : $historyAppointment->appointment_date?->copy()->timezone(config('appointments.timezone', 'Asia/Manila'));
                         $historyStatus = ucfirst(str_replace('_', ' ', $historyAppointment->status ?? 'pending'));
                     @endphp
                     <article class="msa-history-row">
                         <div>
                             <span class="msa-kicker">{{ $historyStatus }}</span>
                             <h4>{{ $historyAppointment->counselor->name ?? 'Counselor request' }}</h4>
-                            <p>{{ ucfirst($historyAppointment->category ?? 'General') }}{{ $historyAppointment->time_slot ? ' Â· ' . $historyAppointment->time_slot : '' }}</p>
+                            <p>{{ ucfirst($historyAppointment->category ?? 'General') }}{{ $historyPending && $historyAppointment->time_slot ? ' · Preferred: ' . $historyAppointment->time_slot : '' }}</p>
                         </div>
-                        <span class="msa-history-date">{{ $historyDate ? $historyDate->format('M j, Y') : 'Date pending' }}</span>
+                        <span class="msa-history-date">{{ $historyDate ? $historyDate->format($historyPending ? 'M j, Y' : 'M j, Y g:i A') : 'Date pending' }}</span>
                         <a href="{{ route('student.counseling-requests') }}" class="msa-history-link">View details</a>
                     </article>
                 @endforeach
@@ -662,4 +728,10 @@
         </div>
     </section>
 </div>
+<a href="{{ route('student.counselor-chat') }}" class="msa-message-fab" aria-label="Message a counselor" title="Message a counselor">
+    <span class="msa-message-fab-label" aria-hidden="true">Message a counselor</span>
+    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 10h8M8 14h5m8-2a9 9 0 01-9 9 9.8 9.8 0 01-4.2-.93L3 21l1.4-3.73A8.7 8.7 0 013 12a9 9 0 019-9 9 9 0 019 9z"/>
+    </svg>
+</a>
 @endsection

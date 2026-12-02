@@ -9,12 +9,17 @@ import json
 import re
 import os
 import threading
+from urllib.parse import urlparse
 from typing import Optional, Dict, List
 from response_formatter import format_for_display
 from non_diagnostic_safety import validate_non_diagnostic_output, safe_non_diagnostic_fallback
 from diagnostics import emit_diagnostic, elapsed_ms
 from gpu_inference_queue import queue as gpu_inference_queue, InferenceAlreadyQueued, InferenceQueueBusy
 from deterministic_math import calculate_budget_context, food_budget_caution_response, numeric_context_for_prompt, numeric_fallback_response, _summary_requested
+
+
+class GeminiProviderUnavailable(RuntimeError):
+    """Gemini was selected but could not serve the request; never switch providers silently."""
 
 
 def _env_int(name: str, default: int, minimum: int, maximum: int) -> int:
@@ -41,17 +46,27 @@ class HybridResponseEngine:
     """
     Combines:
     1. Your trained emotion detection (RoBERTa)
-    2. LLM response generation (Ollama) - informed by emotion + context
+    2. Gemini response generation informed by emotion + context
     3. Conversation history for context-awareness
     
     Result: Natural conversations powered by your training data
     """
     
-    def __init__(self, ollama_url="http://localhost:11434", model="gemma3:4b"):
-        """Initialize hybrid engine with LLM backend"""
-        self.ollama_url = ollama_url
-        self.model = model
-        self.api_endpoint = f"{ollama_url}/api/generate"
+    def __init__(self, ollama_url=None, model=None):
+        """Initialize the selected response pipeline.
+
+        Provider selection is explicit; a Gemini failure never silently changes
+        providers. Legacy constructor arguments remain accepted for callers.
+        """
+        self.provider = os.getenv('MAGI_RESPONSE_PROVIDER', 'gemini').strip().lower()
+        if self.provider not in {'gemini', 'ollama'}:
+            raise ValueError('Unsupported response provider')
+        self.model = (os.getenv('OLLAMA_MODEL', 'gemma3:4b').strip() or 'gemma3:4b') if self.provider == 'ollama' else (os.getenv('GEMINI_MODEL', 'gemini-3.5-flash-lite').strip() or 'gemini-3.5-flash-lite')
+        ollama_base = os.getenv('OLLAMA_BASE_URL', 'http://127.0.0.1:11434').strip().rstrip('/')
+        parsed = urlparse(ollama_base)
+        if self.provider == 'ollama' and (parsed.scheme != 'http' or parsed.hostname not in {'127.0.0.1', 'localhost', 'host.docker.internal'} or parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment):
+            raise ValueError('Ollama must use a local-only HTTP endpoint')
+        self.api_endpoint = ollama_base + '/api/chat' if self.provider == 'ollama' else 'gemini'
         self._correlation_local = threading.local()
         self._correlation_id = None
         # Explicit process-level bounds keep local generation reliable without
@@ -164,46 +179,56 @@ EXAMPLE - Good Response (conversational, contextual):
 See the difference? Conversational, real, not a template."""
     
     def _post_to_ollama(self, endpoint: str, payload: Dict):
-        gemini_key = os.getenv('GEMINI_API_KEY')
-        if gemini_key:
-            try:
-                from gemini_bridge import GeminiBridge, GeminiMockResponse
-                bridge = GeminiBridge(api_key=gemini_key)
-                if bridge.is_available():
-                    messages = payload.get('messages', [])
-                    opts = payload.get('options', {})
-                    temp = opts.get('temperature', 0.7)
-                    max_tokens = opts.get('num_predict', 800)
-                    schema = payload.get('format')
-                    res = bridge.chat(messages, temperature=temp, max_tokens=max_tokens, response_schema=schema)
-                    self._last_gpu_queue_wait_ms = 0
-                    self._last_gpu_queue_position = 0
-                    return GeminiMockResponse(res, status_code=200)
-            except Exception as e:
-                import sys
-                sys.stderr.write(f"[GEMINI_FALLBACK_TO_OLLAMA] {e}\n")
-                sys.stderr.flush()
-
-        # The SQLite lease ledger serializes Gemma across Flask worker processes.
-        request_id = str(self._correlation_id or f'engine-{id(self)}')
-        with gpu_inference_queue.acquire(request_id) as admission:
-            self._last_gpu_queue_wait_ms = admission.wait_ms
-            self._last_gpu_queue_position = admission.queue_position
-            return requests.post(
-                endpoint,
-                json=payload,
-                timeout=(self.connect_timeout, self.read_timeout),
-                stream=False,
-            )
+        if self.provider == 'ollama':
+            # Only the validated local endpoint may receive student messages.
+            if endpoint != self.api_endpoint:
+                raise ValueError('Unexpected Ollama endpoint')
+            response = requests.post(endpoint, json=payload, timeout=(self.connect_timeout, self.read_timeout), allow_redirects=False)
+            response.provider = 'ollama'
+            response.model = self.model
+            return response
+        gemini_key = os.getenv('GEMINI_API_KEY', '').strip()
+        if not gemini_key:
+            raise GeminiProviderUnavailable('Gemini credentials are not configured.')
+        try:
+            from gemini_bridge import GeminiBridge, GeminiMockResponse
+            bridge = GeminiBridge(api_key=gemini_key)
+            if not bridge.is_available():
+                raise GeminiProviderUnavailable('Gemini credentials are unavailable.')
+            messages = payload.get('messages', [])
+            opts = payload.get('options', {})
+            temp = opts.get('temperature', 0.7)
+            max_tokens = opts.get('num_predict', 800)
+            schema = payload.get('format')
+            res = bridge.chat(messages, temperature=temp, max_tokens=max_tokens, response_schema=schema)
+            self._last_gpu_queue_wait_ms = 0
+            self._last_gpu_queue_position = 0
+            return GeminiMockResponse(res, status_code=200, model=bridge.model)
+        except GeminiProviderUnavailable:
+            raise
+        except Exception as e:
+            import sys
+            # Never log provider exception text: transport errors can contain
+            # request URLs, and Gemini URLs carry the API key as a query value.
+            sys.stderr.write(f"[GEMINI_REQUEST_FAILED] error_type={type(e).__name__}\n")
+            sys.stderr.flush()
+            raise GeminiProviderUnavailable('Gemini request failed.') from e
 
     def test_connection(self) -> bool:
-        """Test if Ollama or Gemini is running"""
-        if os.getenv('GEMINI_API_KEY'):
-            return True
+        """Check that the required Gemini provider is configured."""
+        if self.provider == 'ollama':
+            try:
+                response = requests.get(self.api_endpoint.removesuffix('/api/chat') + '/api/tags', timeout=(self.connect_timeout, 5), allow_redirects=False)
+                return response.status_code == 200 and any(item.get('name') == self.model for item in response.json().get('models', []))
+            except (requests.RequestException, ValueError, TypeError):
+                return False
+        gemini_key = os.getenv('GEMINI_API_KEY', '').strip()
+        if not gemini_key:
+            return False
         try:
-            response = requests.get(f"{self.ollama_url}/api/tags", timeout=5)
-            return response.status_code == 200
-        except:
+            from gemini_bridge import GeminiBridge
+            return GeminiBridge(api_key=gemini_key).is_available()
+        except Exception:
             return False
     
     def _bounded_history(self, history: Optional[List[Dict]]) -> List[Dict]:
@@ -233,6 +258,30 @@ See the difference? Conversational, real, not a template."""
             })
             remaining -= cost
         return list(reversed(kept_reversed))
+
+    @staticmethod
+    def _hybrid_response_hint(semantic_result, confidence):
+        context = semantic_result.get('hybrid_emotion') if isinstance(semantic_result, dict) else None
+        if not isinstance(context, dict) or not context.get('fusion_enabled'):
+            return ''
+        go = context.get('goemotions') or {}
+        if not isinstance(go, dict) or go.get('status') != 'ok':
+            return ''
+        from emotion_taxonomy import load_taxonomy
+        taxonomy = load_taxonomy()
+        allowed = set((taxonomy.get('goemotions') or {}).get('labels') or [])
+        cues = list(dict.fromkeys(item for item in (go.get('labels') or []) if isinstance(item, str) and item in allowed))
+        if not cues:
+            return ''
+        hint = ('\n\nAUXILIARY EMOTION HINTS (uncertain, not clinical facts): ' + ', '.join(cues) +
+                '. Use only when supported by the student\'s words and current topic. Do not expose labels, '
+                'scores or model metadata in ordinary replies. Do not assign a feeling to neutral or ambiguous text. '
+                'These hints never determine safety or referral decisions.')
+        if context.get('disagreement') or confidence < 0.5:
+            hint += ' Models disagree or evidence is weak: do not assert how the student feels.'
+        if go.get('language_compatibility') == 'experimental_non_english':
+            hint += ' These English-trained cues are experimental for Filipino/Taglish; preserve the user\'s actual meaning and preferred language.'
+        return hint
 
     def _response_token_budget(self, message: str, structured: bool, mode: str = '') -> int:
         """Use a compact budget unless the request genuinely needs long output."""
@@ -531,7 +580,7 @@ See the difference? Conversational, real, not a template."""
     def get_system_prompt_for_language(self, detected_language: str, emotion: str, confidence: float, intent_type: str = 'general', tone_emotion: str = None) -> str:
         """
         Build language-aware system prompt based on detected language.
-        CRITICAL: Use language code and explicit instruction for Ollama to respond in the correct language.
+        CRITICAL: Use language code and explicit instruction for Gemini to respond in the correct language.
         
         Args:
             detected_language: 'tl' (Tagalog), 'en' (English), or 'taglish' (mixed)
@@ -663,7 +712,7 @@ Tone: {tone}
 If user confirms your offer (yes/ok/sure), give the content now - don't ask them to supply it.
 Reference only details in the conversation. Be specific. Keep casual replies concise, and give a developed, structured answer when the request is practical or detailed."""
 
-    # Ollama supports passing a JSON schema in the /api/chat ``format`` field.
+    # Gemini supports structured JSON responses through the shared bridge.
     # Use it only for explicit structured-content requests; ordinary emotional
     # conversation continues through the natural prose path.
     STRUCTURED_RESPONSE_SCHEMA = {
@@ -910,7 +959,7 @@ Reference only details in the conversation. Be specific. Keep casual replies con
             return 'unqualified_purchase_advice'
 
         # A purchase/financial decision should still receive a usable decision
-        # framework when the first Gemma pass only reflects the emotion. One
+        # framework when the first Gemini pass only reflects the emotion. One
         # bounded recovery call is preferable to inventing a recommendation.
         decision_markers = (
             'current phone', 'necessary', 'optional', 'cost', 'afford',
@@ -1046,7 +1095,7 @@ Reference only details in the conversation. Be specific. Keep casual replies con
                 if listed and all(item.replace(",", "") != amount_plain for item in listed[-4:]):
                     return "numeric_balance_mismatch"
         # A summary request must enumerate each verified scenario endpoint.
-        # Otherwise Gemma can return a plausible actual total while silently
+        # Otherwise Gemini can return a plausible actual total while silently
         # dropping intermediate hypothetical changes from the conversation.
         if _summary_requested(message) and facts.get("hypothetical_scenarios"):
             def amount_present(value: object) -> bool:
@@ -1105,10 +1154,27 @@ Reference only details in the conversation. Be specific. Keep casual replies con
             count=1,
             flags=re.IGNORECASE,
         ).strip()
+    @staticmethod
+    def _unverified_resource_claim(response: str) -> bool:
+        # A verified route does not establish what individual materials it contains.
+        feature = r'(?:wellness\s+resources?|magirem(?:\s+ai)?\s+resources?)'
+        availability = r'(?:offer(?:s|ing)?|provid(?:e|es|ing)|contain(?:s|ing)?|cover(?:s|ing)?|includ(?:e|es|ing)|has|have|may\s+available|meron|mayroong)'
+        for sentence in re.split(r'(?<=[.!?])\s+', str(response or '')):
+            if re.search(feature, sentence, re.IGNORECASE) and re.search(availability, sentence, re.IGNORECASE):
+                if re.search(r'\b(?:emergency|danger|suicid\w*|self[- ]harm|harm yourself|trusted (?:adult|person)|counsel(?:or|lor)|emergency services|panganib|magpakamatay)\b', sentence, re.IGNORECASE):
+                    # Do not remove a sentence that also carries safety or referral advice.
+                    continue
+                # The route itself may be mentioned; claims about its contents may not.
+                if re.search(r'\b(?:about|on|for|regarding|tungkol|para\s+sa)\b', sentence, re.IGNORECASE):
+                    return True
+        return False
+
     def _contextual_quality_retry_reason(self, mode: str, message: str, response: str, history: List[Dict] = None) -> Optional[str]:
         """Detect bounded follow-up/creative misses without altering safety validation."""
         text = str(message or '').lower()
         out = str(response or '').strip()
+        if self._unverified_resource_claim(out):
+            return 'unverified_resource_claim'
         if mode == 'follow_up' and re.search(r'\b(?:make\s+(?:it|that|this)\s+short(?:er)?|shorten\s+that)\b', text):
             previous = ''
             for exchange in reversed(history or []):
@@ -1151,7 +1217,7 @@ Reference only details in the conversation. Be specific. Keep casual replies con
             memory_context: Long-term memory context from memory system (SEPARATE from history cap)
             semantic_result: Full semantic analysis (includes sarcasm_detected, probabilities)
             context_result: Context classification (includes interaction_type, reasoning)
-            ollama_understanding: PHASE 1 - Structured understanding from Ollama
+            ollama_understanding: Legacy optional field; no separate local-model call is made.
             context_result: Context classification (includes interaction_type, reasoning)
         
         Returns:
@@ -1168,17 +1234,23 @@ Reference only details in the conversation. Be specific. Keep casual replies con
             except (AttributeError, ValueError):
                 pass
         
+        # Apply the same bounded context to language routing and generation.
+        received_history_turns = len(conversation_history) if isinstance(conversation_history, list) else 0
+        conversation_history = self._bounded_history(conversation_history)
         # LANGUAGE DETECTION: Detect user's language
         lang_result = self.detect_message_language(message, conversation_history)
         detected_language = lang_result['detected_language']
         language_confidence = lang_result['confidence']
+        active_provider = self.provider
+        active_model = self.model
         generation_started = time.perf_counter()
         correlation_id = getattr(self, '_correlation_id', None)
         emit_diagnostic(
             'hybrid',
             'generation_start',
             correlation_id,
-            model=self.model,
+            provider=active_provider,
+            model=active_model,
             language=detected_language,
             language_confidence=round(language_confidence, 3),
             history_turns=len(conversation_history or []),
@@ -1190,8 +1262,6 @@ Reference only details in the conversation. Be specific. Keep casual replies con
         
         # Keep one bounded, ordered current-session window. Optional persistent
         # memory remains separate and behind the Phase 4B consent boundary.
-        received_history_turns = len(conversation_history) if isinstance(conversation_history, list) else 0
-        conversation_history = self._bounded_history(conversation_history)
         if received_history_turns != len(conversation_history):
             print(f"[HISTORY_BOUND] received={received_history_turns} used={len(conversation_history)}")
 
@@ -1321,23 +1391,23 @@ Reference only details in the conversation. Be specific. Keep casual replies con
                 print(f"[AFTER_BUILD_PROMPT] Prompt built successfully, {len(context)} chars, took {prompt_build_time:.0f}ms")
             except:
                 print(f"[AFTER_BUILD_PROMPT] Prompt built successfully, took {prompt_build_time:.0f}ms")
-            print(f"[POST_BUILD_CHECKPOINT] About to enter Ollama request section")
+            print(f"[POST_BUILD_CHECKPOINT] About to enter LLM request section")
             
             # Call LLM with appropriate timeout
             # Use separate connection and read timeout:
-            # - connection timeout (5s): time to establish connection to Ollama
+            # - connection timeout (5s): time to establish local inference connection
             # - read timeout (15s): time to wait for response from model
             
             # LOG THE FINAL PROMPT FOR DEBUGGING
-            print(f"[PRE_OLLAMA] About to call Ollama with msg_len={len(message)}")
+            print(f"[PRE_LLM] About to generate response with msg_len={len(message)}")
             
             import sys
-            sys.stderr.write(f"\n[PRE_OLLAMA] msg_len={len(message)} emotion={emotion}\n")
+            sys.stderr.write(f"\n[PRE_LLM] msg_len={len(message)} emotion={emotion}\n")
             sys.stderr.flush()
             
-            print(f"[TRACE] About to call Ollama")
+            print(f"[TRACE] About to call selected LLM provider")
             import sys
-            sys.stderr.write(f"[TRACE_STDERR] Calling Ollama\n")
+            sys.stderr.write(f"[TRACE_STDERR] Calling selected LLM provider\n")
             sys.stderr.flush()
             
             # ===== STEP 2: CONVERT TO /api/chat FORMAT (MESSAGES ARRAY) =====
@@ -1350,7 +1420,7 @@ Reference only details in the conversation. Be specific. Keep casual replies con
                 user_message_for_model = message
             
             # Build messages array instead of flat prompt
-            # SESSION 14: Intent routing must be included in the actual Ollama system prompt.
+            # SESSION 14: Intent routing must be included in the actual Gemini system prompt.
             intent_type = ""
             if unified_result and unified_result.intent and unified_result.intent.get('primary'):
                 intent_type = unified_result.intent['primary'].lower()
@@ -1370,7 +1440,7 @@ Reference only details in the conversation. Be specific. Keep casual replies con
                 system_prompt_short += (
                     '\n\nAPPLICATION IDENTITY (authoritative project context): '
                     'The application is MAGIREM AI at Mindoro State University. '
-                    'The underlying Gemma 3:4B language model was developed by Google. '
+                    'The underlying Gemini language model was developed by Google. '
                     'MAGIREM AI is integrated and maintained by the MAGIREM AI development team; '
                     'do not invent individual names, services, availability, or affiliations. '
                     'If asked who made you, distinguish Google as the model developer from the '
@@ -1386,6 +1456,9 @@ Reference only details in the conversation. Be specific. Keep casual replies con
             # Gate 3: keep the model in a transparent, non-diagnostic support role.
             safety_prompt = 'Huwag mag-diagnose ng mental-health condition. Ang scores ay hindi diagnosis. Magtanong ng isang paglilinaw kapag kulang ang context. Huwag sabihing may alert o appointment kung walang aktuwal na event.' if detected_language == 'tl' else 'Do not diagnose mental-health conditions. Scores are not diagnoses. Ask one clarifying question when context is unclear. Never claim an external alert or appointment occurred unless an actual event is provided.'
             system_prompt_short = system_prompt_short + '\n\nNON-DIAGNOSTIC SAFETY:\n' + safety_prompt
+            system_prompt_short += self._hybrid_response_hint(semantic_result, confidence)
+            system_prompt_short += ('\n\nSUPPORT BOUNDARY: Do not encourage exclusivity or emotional dependence on MAGI. '
+                                    'Support real-world relationships and appropriate human guidance; do not claim to be a therapist or prescribe treatment.')
             if generation_guidance.get('instruction'):
                 system_prompt_short += '\n\nCURRENT-MESSAGE PRIORITY: ' + generation_guidance['instruction']
             if emotion_response_context:
@@ -1418,7 +1491,7 @@ Reference only details in the conversation. Be specific. Keep casual replies con
                 'Use prior turns only as context: distinguish stated facts from suggestions or assumptions; when the current turn changes topic, answer the current topic. ' +
                  'For money, academic, or university matters, do not invent amounts, savings, services, schedules, availability, scholarships, grants, or aid. Never mention MinSU/MSU resources, counselors, appointments, or services as available unless exact details are present in counselor_context or the current message; otherwise say only that official options can be checked. Label any hypothetical example as hypothetical. For food-budget questions, do not call a range sufficient without knowing the number of meals, time period, location, and what food access already exists. Prioritize adequate meals and essential needs, never recommend skipping meals, and explicitly flag a very low hypothetical range as potentially restrictive rather than presenting it as a complete plan. When reflecting emotion, name the student\'s feelings at most once, then focus on their situation and a useful next step; avoid repeating generic reassurance.'
             )
-            # Keep precision-sensitive arithmetic out of Gemma's mental math.
+            # Keep precision-sensitive arithmetic out of the model's mental math.
             # This is a bounded, read-only fact block; it does not execute user
             # supplied expressions and remains absent for ordinary conversation.
             numeric_context = numeric_context_for_prompt(message, conversation_history)
@@ -1493,21 +1566,22 @@ Reference only details in the conversation. Be specific. Keep casual replies con
                     "Do not include HTML, URLs, alerts, appointments, or claims that anyone was contacted."
                 )
             
-            start_time_ollama = time.time()
+            start_time_llm = time.time()
             
             # Call /api/chat instead of /api/generate
-            chat_endpoint = self.api_endpoint.replace("/api/generate", "/api/chat")
+            chat_endpoint = self.api_endpoint
             
-            # Log Ollama call START with correlation ID
+            # Log active provider/model without recording any prompt text.
             import sys
             correlation_id = getattr(self, '_correlation_id', 'unknown')
-            print(f"[OLLAMA_REQUEST_START] call=1 model=gemma3:4b correlation_id={correlation_id} message_len={len(message)}")
-            sys.stderr.write(f"[OLLAMA_REQUEST_START] call=1 model=gemma3:4b correlation_id={correlation_id}\n")
+            requested_provider = self.provider
+            requested_model = self.model
+            print(f"[LLM_REQUEST_START] provider={requested_provider} model={requested_model} correlation_id={correlation_id} message_len={len(message)}")
+            sys.stderr.write(f"[LLM_REQUEST_START] provider={requested_provider} model={requested_model} correlation_id={correlation_id}\n")
             sys.stderr.flush()
             
-            print(f"[OLLAMA_CALL_CHAT] Using /api/chat with {len(messages)} messages...")
-            print(f"[OLLAMA_LANGUAGE] System prompt language: {detected_language} (confidence: {language_confidence:.0%})")
-            print(f"[OLLAMA_TIMEOUT_CONFIG] connection_timeout={self.connect_timeout}s, read_timeout={self.read_timeout}s")
+            print(f"[LLM_CHAT] Sending {len(messages)} messages through {requested_provider}...")
+            print(f"[LLM_LANGUAGE] System prompt language: {detected_language} (confidence: {language_confidence:.0%})")
             
             response_budget = self._response_token_budget(message, bool(structured_spec), request_mode)
             request_payload = {
@@ -1535,20 +1609,21 @@ Reference only details in the conversation. Be specific. Keep casual replies con
 
 
             except requests.Timeout as timeout_error:
-                print(f"[OLLAMA_TIMEOUT] Ollama took too long to respond: {timeout_error}")
-                return self._fallback_response(message, emotion, confidence, 'timeout')
-            print(f"[OLLAMA_RESPONSE] Status: {response.status_code}")
+                print(f"[PROVIDER_TIMEOUT] provider={self.provider} error_type={type(timeout_error).__name__}")
+                return self._fallback_response(message, emotion, confidence, f'{self.provider}_unavailable', language=detected_language)
+            llm_time = (time.time() - start_time_llm) * 1000
+            response_provider = getattr(response, 'provider', requested_provider)
+            response_model = getattr(response, 'model', requested_model)
+            print(f"[LLM_RESPONSE] provider={response_provider} model={response_model} status={response.status_code}")
+            emit_diagnostic('hybrid', 'llm_complete', correlation_id, provider=response_provider, model=response_model, status_code=response.status_code, duration_ms=round(llm_time, 2), history_turns_sent=len(conversation_history or []))
             
-            ollama_time = (time.time() - start_time_ollama) * 1000
-            emit_diagnostic('hybrid', 'ollama_complete', correlation_id, model=self.model, status_code=response.status_code, duration_ms=round(ollama_time, 2), history_turns_sent=len(conversation_history or []))
-            
-            # Log Ollama call END with duration and correlation ID
-            print(f"[OLLAMA_REQUEST_END] call=1 duration_ms={ollama_time:.0f} correlation_id={correlation_id}")
-            sys.stderr.write(f"[OLLAMA_REQUEST_END] call=1 duration_ms={ollama_time:.0f} correlation_id={correlation_id}\n")
+            # Log LLM call END with duration and correlation ID.
+            print(f"[LLM_REQUEST_END] provider={response_provider} model={response_model} duration_ms={llm_time:.0f} correlation_id={correlation_id}")
+            sys.stderr.write(f"[LLM_REQUEST_END] provider={response_provider} model={response_model} duration_ms={llm_time:.0f} correlation_id={correlation_id}\n")
             sys.stderr.flush()
             
-            print(f"[TRACE] Ollama call complete, status: {response.status_code}")
-            sys.stderr.write(f"[TRACE_STDERR] Ollama returned status {response.status_code}\n")
+            print(f"[TRACE] LLM call complete, status: {response.status_code}")
+            sys.stderr.write(f"[TRACE_STDERR] LLM returned status {response.status_code}\n")
             sys.stderr.flush()
             
             if response.status_code == 200:
@@ -1563,7 +1638,7 @@ Reference only details in the conversation. Be specific. Keep casual replies con
                         structured_result = self._validate_structured_response(
                             response_text, structured_spec.get('requested_steps'), structured_spec.get('require_title', False)
                         )
-                        # Ollama schemas constrain shape, but the model may still
+                        # Gemini schemas constrain shape, but the model may still
                         # miss the requested count. Allow one bounded repair call.
                         if structured_result is None:
                             retry_messages = list(messages)
@@ -1585,7 +1660,7 @@ Reference only details in the conversation. Be specific. Keep casual replies con
                             except (requests.RequestException, ValueError, TypeError):
                                 structured_result = None
                         if structured_result is None:
-                            fallback = self._fallback_response(message, emotion, confidence, 'malformed_output')
+                            fallback = self._fallback_response(message, emotion, confidence, 'malformed_output', language=detected_language)
                             fallback.setdefault('analysis', {})['structured_generation'] = 'fallback_invalid_output'
                             return fallback
                         response_text = self._structured_to_markdown(structured_result)
@@ -1599,11 +1674,11 @@ Reference only details in the conversation. Be specific. Keep casual replies con
 
                 # Content is never written to runtime diagnostics. Preserve only
                 # metadata required to distinguish a malformed result from a slow one.
-                print(f"[OLLAMA_RESPONSE_RECEIVED] status=200, length={response_length}")
+                print(f"[LLM_RESPONSE_RECEIVED] status=200, length={response_length}")
                 response_text = self._clean_response(response_text)
                 if request_mode == 'creative':
                     response_text = self._strip_creative_preface(response_text)
-                print(f"[OLLAMA_RESPONSE_CLEANED] length={len(response_text)}")
+                print(f"[LLM_RESPONSE_CLEANED] length={len(response_text)}")
                 quality_retry_reason = self._quality_retry_reason(
                     message, response_text, bool(structured_spec), conversation_history
                 )
@@ -1613,11 +1688,11 @@ Reference only details in the conversation. Be specific. Keep casual replies con
                     )
                 quality_retry_attempted = False
                 quality_retry_applied = False
-                response_origin = 'gemma'
+                response_origin = response_provider
                 if quality_retry_reason:
                     # One bounded recovery call keeps generation model-driven while
                     # correcting only the measured failure mode. It uses the same
-                    # authenticated Ollama endpoint and timeout as the primary call.
+                    # authenticated Gemini bridge and timeout as the primary call.
                     quality_retry_attempted = True
                     recovery_instruction = (
                         "QUALITY RECOVERY: Answer the current request directly with a grounded, "
@@ -1651,6 +1726,12 @@ Reference only details in the conversation. Be specific. Keep casual replies con
                         recovery_instruction += (
                             ' DEADLINE RECOVERY: Keep the plan tied to the stated immediate deadline. Do not invent a weekday, clock time, or study-hours schedule. Give an ordered review strategy and ask for availability only as an optional follow-up.'
                         )
+                    if quality_retry_reason == 'unverified_resource_claim':
+                        recovery_instruction += (
+                            ' RESOURCE RECOVERY: The Wellness Resources page exists, but its catalog has not been supplied. '
+                            'Do not claim that it contains material on a particular subject or offer a specific item or link. '
+                            'Answer the question directly; keep any safety and human-support guidance.'
+                        )
                     if quality_retry_reason == "financial_context_override":
                         recovery_instruction += (
                             " FINANCIAL-CONTEXT RECOVERY: The current request is an ordinary financial continuation. "
@@ -1671,7 +1752,7 @@ Reference only details in the conversation. Be specific. Keep casual replies con
                             "and never recommend skipping meals."
                         )
                     retry_messages = list(messages)
-                    # Keep one authoritative system message so Ollama does not
+                    # Keep one authoritative system message so Gemini does not
                     # dilute the recovery instruction between two system roles.
                     if retry_messages and retry_messages[0].get("role") == "system":
                         retry_messages[0] = dict(retry_messages[0])
@@ -1717,6 +1798,15 @@ Reference only details in the conversation. Be specific. Keep casual replies con
                     if quality_retry_reason == 'unsupported_loss_assumption' and not quality_retry_applied:
                         response_text = ('Ayokong magpalagay tungkol sa nangyari. Kumusta na ngayon?' if detected_language in {'tl', 'taglish'}
                                          else "I don't want to assume what happened. How are things right now?")
+                        response_origin = 'grounding_fallback'
+                    if quality_retry_reason == 'unverified_resource_claim' and not quality_retry_applied:
+                        sentences = re.split(r'(?<=[.!?])\s+', response_text)
+                        retained = [sentence for sentence in sentences if not self._unverified_resource_claim(sentence)
+                                    and not re.search(r'\b(?:share|send|open)\b.{0,35}\b(?:those|these|the)\s+resources?\b', sentence, re.IGNORECASE)]
+                        notice = ('Hindi ko makumpirma kung anong partikular na materyal ang nasa Wellness Resources ngayon.'
+                                  if detected_language in {'tl', 'taglish'} else
+                                  'I cannot verify which specific materials are in Wellness Resources right now.')
+                        response_text = ' '.join(retained + [notice]).strip()
                         response_origin = 'grounding_fallback'
                     if ((quality_retry_reason or '').startswith('numeric_') or quality_retry_reason in {'food_budget_unsupported_claim', 'financial_context_override', 'financial_summary_incomplete'}) and not quality_retry_applied:
                         numeric_fallback = numeric_fallback_response(message, conversation_history)
@@ -1766,7 +1856,7 @@ Reference only details in the conversation. Be specific. Keep casual replies con
                 # If response is None or too short/generic, use fallback
                 if not response_text:
                     print(f"[FALLBACK_TRIGGER_REASON] Empty response after clean")
-                    return self._fallback_response(message, emotion, confidence, 'empty_output')
+                    return self._fallback_response(message, emotion, confidence, 'empty_output', language=detected_language)
                 
                 print(f"[VALIDATION_ACCEPTED] Response approved: {reason}")
                 
@@ -1784,12 +1874,12 @@ Reference only details in the conversation. Be specific. Keep casual replies con
                 total_time = (time.time() - start_time_total) * 1000
                 print(f"\n[SESSION_8_STEP_2] REAL RESPONSE TIME MEASUREMENT - BASELINE")
                 print(f"{'='*70}")
-                print(f"[TIMING_TOTAL] {total_time:.0f}ms end-to-end (prompt build + Ollama call + cleanup)")
+                print(f"[TIMING_TOTAL] {total_time:.0f}ms end-to-end (prompt build + Gemini call + cleanup)")
                 print(f"[TIMING_BREAKDOWN]")
                 print(f"  * Prompt build: {prompt_build_time:.0f}ms")
-                print(f"  * Ollama call: {ollama_time:.0f}ms")
-                print(f"  * Cleanup + validation: {total_time - prompt_build_time - ollama_time:.0f}ms")
-                print(f"[OLLAMA_SYSTEM_PROMPT_CHARS] {len(system_prompt_short)} characters sent to Ollama")
+                print(f"  * Gemini call: {llm_time:.0f}ms")
+                print(f"  * Cleanup + validation: {total_time - prompt_build_time - llm_time:.0f}ms")
+                print(f"[GEMINI_SYSTEM_PROMPT_CHARS] {len(system_prompt_short)} characters sent to Gemini")
                 print(f"[RESPONSE_CHARS] {len(response_text)} characters returned")
                 print(f"{'='*70}\n")
                 
@@ -1818,11 +1908,14 @@ Reference only details in the conversation. Be specific. Keep casual replies con
                     },
                     "ml_system": "hybrid_active",
                     "response_source": response_origin,
-                    "powered_by": f"Trained emotion model ({emotion}, {confidence:.0%}) + {self.model} LLM"
+                    "model_used": response_model,
+                    "powered_by": f"Trained emotion model ({emotion}, {confidence:.0%}) + {response_model} LLM"
                 }
             else:
                 raise Exception(f"LLM returned {response.status_code}")
                 
+        except GeminiProviderUnavailable:
+            return self._fallback_response(message, emotion, confidence, 'gemini_unavailable', language=detected_language)
         except (InferenceQueueBusy, InferenceAlreadyQueued) as queue_error:
             code = getattr(queue_error, 'code', 'GPU_QUEUE_BUSY')
             print(f"[GPU_QUEUE] code={code} detail={queue_error}")
@@ -1833,16 +1926,15 @@ Reference only details in the conversation. Be specific. Keep casual replies con
                 'retry_after_seconds': 5,
             }
         except requests.ConnectionError:
-            print("[ERROR_CAUGHT] requests.ConnectionError - Ollama not running")
-            print("[ERROR] Ollama not running")
-            return self._fallback_response(message, emotion, confidence, 'ollama_unavailable')
+            print(f"[ERROR_CAUGHT] provider={self.provider} connection failed")
+            return self._fallback_response(message, emotion, confidence, f'{self.provider}_unavailable', language=detected_language)
         except UnicodeEncodeError as e:
             # Detailed error info - be careful with printing
             print("[ERROR_CAUGHT] UnicodeEncodeError in generate()")
             # print(f"[ENCODING_ERROR] Can't encode character in prompt to cp1252")
             # print(f"[ENCODING_ERROR_POSITION] Around position {e.start}-{e.end}")
             # Don't try to print the actual problematic bytes
-            return self._fallback_response(message, emotion, confidence, 'encoding_error')
+            return self._fallback_response(message, emotion, confidence, 'encoding_error', language=detected_language)
         except Exception as e:
             error_type = type(e).__name__
             error_msg = str(e)
@@ -1850,7 +1942,7 @@ Reference only details in the conversation. Be specific. Keep casual replies con
             print(f"[HYBRID_ERROR] {error_type}: (first 80 chars): {error_msg[:80]}")
             import traceback
             # Don't print traceback to avoid encoding issues
-            return self._fallback_response(message, emotion, confidence, 'generation_error')
+            return self._fallback_response(message, emotion, confidence, 'generation_error', language=detected_language)
     
     def _detect_and_rewrite_task(self, message: str, conversation_history: List[Dict]) -> tuple:
         """
@@ -1858,25 +1950,25 @@ Reference only details in the conversation. Be specific. Keep casual replies con
         Returns (message_possibly_enhanced, was_rewritten)
         
         CRITICAL CHANGE (DEBUGGING PASS 2): 
-        Don't force "Give 3 tips" structure. Ollama can understand natural requests better.
+        Don't force "Give 3 tips" structure. The model can understand natural requests better.
         This was causing:
         - "any tips ?" -> "Give 3 concrete, specific tips..." -> rigid numbered lists
         - Loss of conversational flow
         
         NEW APPROACH: 
         - Simple confirmations: Return unchanged (yes/ok/sure)
-        - Explicit requests: Return unchanged, let Ollama handle naturally
-        - Don't rewrite to force structure - Ollama will naturally provide structure if appropriate
+        - Explicit requests: Return unchanged, let Gemini handle naturally
+        - Don't rewrite to force structure - Gemini will naturally provide structure if appropriate
         """
         msg_lower = message.lower().strip()
         
         # For now, don't rewrite any messages
-        # Ollama is capable of understanding:
+        # Gemini is capable of understanding:
         # - "any tips ?" as a request for suggestions
         # - "yes can you do that?" as a confirmation to take action
         # - "can you give me tips in my problems" as a contextual advice request
         # 
-        # By passing the message unchanged, Ollama can:
+        # By passing the message unchanged, Gemini can:
         # 1. Understand the actual user intent
         # 2. Generate appropriate structure (not forced "3 tips")
         # 3. Reference conversation history naturally
@@ -1884,7 +1976,7 @@ Reference only details in the conversation. Be specific. Keep casual replies con
         
         # Make a short confirmation explicit to the model while retaining the
         # original conversation history as the source of facts. This prevents
-        # Gemma from treating "Correct" or "Yes please" as a new ambiguous
+        # Gemini from treating "Correct" or "Yes please" as a new ambiguous
         # request, without adding a second intent classifier or bypassing safety.
         if self._request_mode(message, conversation_history) == "confirmation":
             return (
@@ -2154,6 +2246,28 @@ Reference only details in the conversation. Be specific. Keep casual replies con
                 else:
                     prompt += f"~ Possible emotion: {emotion.upper()} ({confidence:.0%})\n"
         
+        hybrid_context = semantic_result.get('hybrid_emotion') if isinstance(semantic_result, dict) else None
+        if isinstance(hybrid_context, dict) and hybrid_context.get('fusion_enabled'):
+            go_context = hybrid_context.get('goemotions') or {}
+            from emotion_taxonomy import load_taxonomy
+            allowed_go_labels = set((load_taxonomy().get('goemotions') or {}).get('labels') or [])
+            go_labels = list(dict.fromkeys(label.replace('_', ' ') for label in (go_context.get('labels') or []) if isinstance(label, str) and label in allowed_go_labels)) if go_context.get('status') == 'ok' else []
+            if go_labels:
+                prompt += (
+                    "[HYBRID] Additional fine-grained cues (non-diagnostic, may be uncertain): "
+                    + ", ".join(go_labels)
+                    + ". Use them only to improve tone when supported by the student's actual words.\n"
+                )
+                prompt += (
+                    "These are internal model hints, not facts about the student. Do not mention labels, "
+                    "scores or classifier disagreements in ordinary replies. A neutral or ambiguous message "
+                    "does not require an emotional interpretation. Follow the student's words and current topic.\n"
+                )
+                if hybrid_context.get('disagreement') or confidence < 0.5:
+                    prompt += "Emotional evidence is uncertain: avoid asserting how the student feels; ask at most one clarification only if needed.\n"
+                if go_context.get('language_compatibility') == 'experimental_non_english':
+                    prompt += "GoEmotions cues are English-trained and experimental here; do not override the user's Filipino/Taglish meaning or language preference.\n"
+
         # NOTE: Tone instruction removed from here - it's specified in Response Instructions section below
         # This prevents duplication in the prompt (was appearing twice)
         
@@ -2262,7 +2376,7 @@ Reference only details in the conversation. Be specific. Keep casual replies con
             prompt += "CURRENT-MESSAGE EVIDENCE (higher priority than the model label):\n"
             prompt += explicit_signal['instruction'] + "\n\n"
         # SECTION 5: RESPONSE INSTRUCTIONS - INTERNAL METADATA FORMAT (NOT OUTPUT-LIKE)
-        # FIX: Changed from numbered instruction lists to internal metadata to prevent Ollama from copying the format
+        # FIX: Changed from numbered instruction lists to internal metadata to prevent Gemini from copying the format
         prompt += "=" * 60 + "\n"
         prompt += "YOUR RESPONSE\n"
         prompt += "=" * 60 + "\n"
@@ -2477,7 +2591,7 @@ Reference only details in the conversation. Be specific. Keep casual replies con
         Situation-aware responses that address the actual message are preferred
         
         CRITICAL FIX (PHASE 1): Detect and reject obvious internal instruction leakage
-        Accept legitimate Ollama-generated responses and numbered lists
+        Accept legitimate Gemini-generated responses and numbered lists
         
         Returns:
             (is_valid: bool, reason: str)
@@ -2545,7 +2659,7 @@ Reference only details in the conversation. Be specific. Keep casual replies con
                 return False, f"Detected instruction leakage"
         
         # Check 3: REMOVED - Don't penalize generic responses
-        # Reason: Ollama generating generic responses is better than using hardcoded fallback
+        # Reason: Gemini generating generic responses is better than using hardcoded fallback
         
         # Check 4: RELAXED Emotional tone mismatch - only reject SEVERE mismatches
         if confidence > 0.90:  # Only check for VERY HIGH confidence
@@ -2579,10 +2693,36 @@ Reference only details in the conversation. Be specific. Keep casual replies con
                 return 'critical'
         return 'none'
     
-    def _fallback_response(self, message: str, emotion: str, confidence: float, reason: str = 'ollama_unavailable') -> Dict:
+    def _fallback_response(self, message: str, emotion: str, confidence: float, reason: str = 'llm_unavailable', language: str = None) -> Dict:
         """Fallback response when LLM unavailable - context-aware and emotion-matched"""
         # Metadata-only reason code; never include message contents or model output.
         self._last_fallback_reason = reason
+        if reason in {'gemini_unavailable', 'ollama_unavailable', 'malformed_output', 'empty_output', 'encoding_error', 'generation_error'}:
+            language = language or self.detect_message_language(message).get('detected_language', 'en')
+            if language == 'tl':
+                response = 'Hindi ko makakonekta sa AI ngayon. Pakisubukan ulit pagkalipas ng ilang sandali.'
+            elif language == 'taglish':
+                response = 'Hindi ako makakonekta sa AI ngayon. Please try again in a little while.'
+            else:
+                response = "I can't connect to the AI right now. Please try again in a little while."
+            return {
+                "success": True,
+                "response": response,
+                "emotion": emotion,
+                "confidence": confidence,
+                "analysis": {
+                    "emotion": emotion,
+                    "emotion_confidence": confidence,
+                    "crisis_level": self._detect_crisis(message),
+                    "model_type": "provider_unavailable",
+                    "response_origin": "fallback",
+                },
+                "ml_system": "hybrid_fallback",
+                "response_source": "fallback",
+                "powered_by": "fallback response",
+                "fallback_reason": reason,
+            }
+
         # Still use emotion to inform fallback
         fallback_responses = {
             "sadness": [
@@ -2666,18 +2806,18 @@ Reference only details in the conversation. Be specific. Keep casual replies con
 # Global instance
 _hybrid_engine = None
 
-def init_hybrid_engine(ollama_url="http://localhost:11434", model="gemma3:4b"):
-    """Initialize the hybrid engine - PHASE 2: Using gemma3:4b"""
+def init_hybrid_engine(ollama_url=None, model=None):
+    """Initialize the trained-emotion + Gemini response pipeline."""
     global _hybrid_engine
-    _hybrid_engine = HybridResponseEngine(ollama_url=ollama_url, model=model)
+    _hybrid_engine = HybridResponseEngine()
     
     if _hybrid_engine.test_connection():
         print(f"[OK] Hybrid Response Engine initialized")
-        print(f"[INFO] [OK] Trained Emotion Model + {model} LLM working together")
+        print(f"[INFO] [OK] Trained Emotion Model + {_hybrid_engine.model} working together")
         print(f"[INFO] NO TEMPLATES - Pure learned intelligence")
         return True
     else:
-        print(f"[WARNING] Ollama not available at {ollama_url}")
+        print("[WARNING] Gemini API key is not configured for the response pipeline.")
         return False
 
 def generate_hybrid_response(message: str, emotion: str, confidence: float,
@@ -2692,7 +2832,7 @@ def generate_hybrid_response(message: str, emotion: str, confidence: float,
     """
     Generate response using trained model + LLM hybrid + long-term memory
     
-    PHASE 1: Now also uses Ollama understanding to inform response generation
+    PHASE 1: Uses contextual analysis to inform Gemini response generation
     This is the ACTUAL system you should use instead of templates
     """
     global _hybrid_engine
@@ -2708,8 +2848,8 @@ def generate_hybrid_response(message: str, emotion: str, confidence: float,
                                         unified_result, ollama_understanding, counselor_context,
                                         emotion_response_context)
     if result.get('ml_system') == 'hybrid_active':
-        result.setdefault('response_source', 'gemma')
-        result.setdefault('model_used', _hybrid_engine.model)
+        result.setdefault('response_source', 'gemini')
+        result.setdefault('model_used', os.getenv('GEMINI_MODEL', 'gemini-3.5-flash-lite'))
     elif result.get('ml_system') == 'hybrid_fallback':
         result.setdefault('response_source', 'fallback')
         result.setdefault('fallback_reason', getattr(_hybrid_engine, '_last_fallback_reason', 'unknown'))

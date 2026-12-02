@@ -12,7 +12,7 @@ import time
 import threading
 from copy import deepcopy
 import requests
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, g, has_request_context
 import traceback
 from pathlib import Path
 import torch
@@ -40,7 +40,7 @@ def _load_local_inference_environment():
                 continue
             key, value = line.split('=', 1)
             key = key.strip()
-            if not key.startswith(('MINDCARE_', 'OLLAMA_')):
+            if not key.startswith(('MINDCARE_', 'MAGIREM_HYBRID_', 'OLLAMA_', 'GEMINI_', 'GOEMOTIONS_', 'HYBRID_')):
                 continue
             value = value.strip()
             if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
@@ -54,7 +54,7 @@ def _load_local_inference_environment():
 
 _load_local_inference_environment()
 
-# CAPTURE: Import wrapper to log actual Ollama POST calls
+# Optional legacy local-model request capture. The active response path is Gemini.
 try:
     from capture_ollama_wrapper import logged_post
     import requests
@@ -178,6 +178,118 @@ _shadow_classifier = None
 _fusion_shadow_enabled = False
 _fusion_service = None
 
+
+def _normalize_goemotions_language(language):
+    """Normalize app language labels for GoEmotions compatibility metadata."""
+    value = str(language or "").strip().lower()
+    if value in {"en", "eng", "english"}:
+        return "english"
+    if value in {"tl", "fil", "filipino", "tagalog"}:
+        return "filipino"
+    if value in {"taglish", "mixed", "en-tl", "tl-en"}:
+        return "taglish"
+    return value or "english"
+
+
+def _language_hint_for_message(message, explicit=None):
+    """Use the same local language detector as response generation.
+
+    The `/analyze` endpoint does not build a UnifiedAnalysisResult, so without
+    this hint it silently treated every request as English and could make the
+    English-only GoEmotions model eligible to override Filipino/Taglish text.
+    """
+    if explicit:
+        return _normalize_goemotions_language(explicit)
+    try:
+        from hybrid_response_engine import _hybrid_engine
+        if _hybrid_engine is not None:
+            detected = _hybrid_engine.detect_message_language(message).get("detected_language")
+            if detected:
+                return _normalize_goemotions_language(detected)
+    except Exception:
+        # Language metadata is optional; the base classifier remains the
+        # authority if the detector is unavailable.
+        pass
+    return "english"
+
+
+def _goemotions_for_message(message, unified_result=None, supplied=None, language_hint=None):
+    """Run or reuse GoEmotions without making it a safety authority."""
+    # Only a verified internal chat claim can unlock the demo. In particular,
+    # unsigned /analyze requests and browser-supplied fields cannot opt in.
+    if not _hybrid_demo_authorized():
+        return {'enabled': False, 'status': 'restricted', 'labels': [], 'scores': {}, 'primary': None}
+    language = _normalize_goemotions_language(language_hint)
+    if unified_result is not None:
+        try:
+            unified_language = unified_result.language.get("primary", "english")
+            if unified_result.language.get("detected_taglish"):
+                unified_language = "taglish"
+            language = _normalize_goemotions_language(unified_language)
+        except AttributeError:
+            language = _normalize_goemotions_language(language)
+    if isinstance(supplied, dict) and supplied.get("status") in {"ok", "unavailable", "empty"}:
+        return supplied
+    try:
+        from goemotions_classifier import classify_goemotions
+        return classify_goemotions(message, language)
+    except Exception as exc:
+        # Optional diagnostics must never interrupt normal chat or safety paths.
+        return {
+            "enabled": True,
+            "status": "unavailable",
+            "error": type(exc).__name__,
+            "labels": [],
+            "scores": {},
+            "primary": None,
+            "model_version": "goemotions-1.0.0",
+            "inference_time_ms": 0.0,
+        }
+
+
+def _hybrid_emotion(base_result, go_result, unified_result=None, language_hint=None):
+    if not _hybrid_demo_authorized():
+        return {}
+    language = _normalize_goemotions_language(language_hint)
+    if unified_result is not None:
+        try:
+            unified_language = unified_result.language.get("primary", "english")
+            if unified_result.language.get("detected_taglish"):
+                unified_language = "taglish"
+            language = _normalize_goemotions_language(unified_language)
+        except AttributeError:
+            language = _normalize_goemotions_language(language)
+    try:
+        from hybrid_emotion_fusion import fuse_emotions
+        return fuse_emotions(base_result, go_result, language=language)
+    except Exception as exc:
+        return {
+            "enabled": bool(go_result),
+            "fusion_enabled": False,
+            "primary": base_result.get("emotion", "neutral"),
+            "response_emotion": base_result.get("emotion", "neutral"),
+            "primary_source": base_result.get("source"),
+            "secondary": [],
+            "canonical_labels": [],
+            "extended_labels": [],
+            "base": base_result,
+            "goemotions": go_result,
+            "disagreement": False,
+            "override_applied": False,
+            "reason": type(exc).__name__,
+        }
+
+
+def _hybrid_demo_authorized():
+    if not has_request_context():
+        return False
+    context = getattr(g, 'mindcare_auth', None)
+    ids = {value.strip() for value in os.getenv('MAGIREM_HYBRID_DEMO_USER_IDS', '').split(',')
+           if value.strip().isdigit() and not value.strip().startswith('0')}
+    return bool(context and context.operation == 'memory.chat'
+                and context.subject in ids
+                and context.claims.get('hybrid_demo_authorized') is True)
+
 def load_shadow_mode_classifier():
     """Load trained classifier in shadow mode for diagnostics"""
     global _shadow_classifier
@@ -292,52 +404,23 @@ def load_trained_model():
         return False
 
 def load_ml_response_generator():
-    """Load response generator - HYBRID: Trained Model + LLM"""
+    """Load the trained-emotion + Gemini response path."""
     global _smart_gen
-    
-    # PRIMARY: Try hybrid engine (trained model + LLM)
     try:
         from hybrid_response_engine import init_hybrid_engine
-        # Try to connect to Ollama
         result = init_hybrid_engine()
         if result:
-            print("[OK] HYBRID SYSTEM LOADED")
-            print("[INFO] [OK] Your trained emotion model + LLM = Natural conversations")
-            print("[INFO] NO TEMPLATES - Your training data powers the responses!")
-            _smart_gen = "hybrid"  # Flag to use hybrid in chat endpoint
-            return True
+            print("[OK] Gemini response pipeline configured")
         else:
-            # Ollama not running yet, but we'll still set hybrid as primary
-            # It will try to connect on each request
-            print("[WARNING] Ollama not running YET")
-            print("[INFO] Starting hybrid mode - will connect to Ollama when available")
-            print("[INFO] START OLLAMA with: ollama serve")
-            _smart_gen = "hybrid"  # Still use hybrid, will try to connect on chat
-            return True
+            # Keep the same safe path selected; requests return an explicit
+            # service-unavailable reply rather than switching to local Gemma.
+            print("[WARNING] Gemini is not configured; chat will show a retry notice.")
+        _smart_gen = "hybrid"
+        return True
     except Exception as e:
-        print(f"[INFO] Hybrid system error: {e}")
-        
-        # FALLBACK: Try LLM only
-        try:
-            from llm_response_generator import init_llm_generator
-            if init_llm_generator():
-                print("[OK] LLM fallback loaded")
-                _smart_gen = "llm"
-                return True
-        except:
-            pass
-        
-        # LAST RESORT: Use templates (not ideal, but fallback)
-        try:
-            from smart_response_generator_v2 import SmartResponseGeneratorV2
-            _smart_gen = SmartResponseGeneratorV2()
-            print("[WARNING] Using template system as LAST RESORT")
-            print("[WARNING] To enable full hybrid system: install Ollama and run 'ollama serve'")
-            print("[WARNING] Download from: https://ollama.ai/")
-            return True
-        except Exception as e2:
-            print(f"[ERROR] Failed to load any response generator: {e2}")
-            return False
+        print(f"[WARNING] Gemini pipeline initialization failed: {type(e).__name__}")
+        _smart_gen = "hybrid"
+        return True
 
 def detect_crisis(text):
     """Detect crisis/self-harm keywords - this is always keyword-based for safety"""
@@ -429,10 +512,24 @@ def health():
         queue_status = gpu_inference_queue.status()
     except Exception:
         queue_status = {'active': None, 'waiting': None, 'capacity': None, 'queue_limit': None}
+    from goemotions_classifier import _CLASSIFIER as go_classifier
+    primary_loaded = bool(_emotion_classifier and getattr(_emotion_classifier, 'enabled', False))
+    provider_name = os.getenv('MAGI_RESPONSE_PROVIDER', 'gemini').strip().lower()
+    if provider_name == 'ollama':
+        from hybrid_response_engine import _hybrid_engine
+        provider_configured = bool(_hybrid_engine and _hybrid_engine.provider == 'ollama' and _hybrid_engine.model)
+    else:
+        provider_configured = provider_name == 'gemini' and bool(os.getenv('GEMINI_API_KEY', '').strip())
     return jsonify({
         'status': 'ok',
         'server_running': True,
-        'ml_available': True,
+        'ml_available': primary_loaded,
+        'primary_model_loaded': primary_loaded,
+        'goemotions_configured': os.getenv('GOEMOTIONS_ENABLED', 'false').lower() == 'true',
+        'goemotions_loaded': bool(go_classifier and (getattr(go_classifier, '_session', None) is not None or getattr(go_classifier, '_model', None) is not None)),
+        'provider_configured': provider_configured,
+        'response_provider': provider_name,
+        'provider_check': 'configuration_only_not_network_health',
         'model_type': 'trained' if _emotion_classifier else 'fallback',
         'persistent_memory_enabled': _memory_manager is not None,
         'gpu_queue': queue_status,
@@ -450,7 +547,7 @@ def initial_greeting():
         user_name = data.get('user_name')
         has_previous_conversations = data.get('has_previous_conversations', False)
         
-        print(f"\n[GREETING] Generating initial greeting for user {user_id} ({user_name})")
+        print('[GREETING] Generating authorized greeting')
         print(f"[GREETING] Previous conversations: {has_previous_conversations}")
         
         # Get recent memories if available
@@ -463,7 +560,7 @@ def initial_greeting():
                     recent_memories = [m['content'][:50] for m in memories[:2]]
                     print(f"[GREETING] Retrieved {len(memories)} recent memories")
             except Exception as e:
-                print(f"[GREETING_MEMORY_ERROR] Could not retrieve memories: {e}")
+                print(f"[GREETING_MEMORY_ERROR] error_type={type(e).__name__}")
         
         # Generate greeting using AI greeting initiator
         try:
@@ -562,6 +659,22 @@ def analyze():
             method = 'ml_server_semantic_fallback'
             inference_time_ms = None
 
+        language_hint = _language_hint_for_message(message, data.get('language'))
+        goemotions_result = _goemotions_for_message(
+            message,
+            supplied=data.get('goemotions'),
+            language_hint=language_hint,
+        )
+        hybrid_result = _hybrid_emotion({
+            'emotion': emotion,
+            'confidence': confidence,
+            'source': method,
+            'method': method,
+        }, goemotions_result, language_hint=language_hint)
+        if hybrid_result.get('fusion_enabled') and hybrid_result.get('override_applied'):
+            emotion = hybrid_result.get('response_emotion', emotion)
+            method = 'hybrid'
+
         crisis = semantic_result.get('crisis_semantic_analysis', {})
         if crisis.get('planning', 0) >= 0.75 or (
             crisis.get('intent', 0) >= 0.65 and crisis.get('temporal_urgency', 0) >= 0.6
@@ -596,6 +709,8 @@ def analyze():
             'processing_time_ms': inference_time_ms,
             # Additive reporting metadata; the original label remains unchanged.
             'emotion_taxonomy': taxonomy_metadata,
+            'goemotions': goemotions_result,
+            'hybrid_emotion': hybrid_result,
         })
         
     except Exception as e:
@@ -948,7 +1063,7 @@ def chat():
             print(f"[CRISIS] Detected via unified analysis: {unified_result.crisis['safety_level']}")
         else:
             # Don't use keyword_based detection - it causes false positives
-            # Let Gemma handle crisis assessment in Laravel instead
+            # Let Laravel's dedicated contextual crisis assessment decide.
             crisis_level = 'none'
             print(f"[NO_CRISIS] Using unified analysis - no crisis detected or unclear")
         
@@ -1104,6 +1219,28 @@ def chat():
         
         # FINAL EMOTION LOG with source
         emotion = str(emotion)
+
+        # Optional GoEmotions multilabel signal. The original classifier stays
+        # authoritative unless the explicit hybrid gate resolves a low-
+        # confidence English prediction to a supported six-class label.
+        goemotions_result = _goemotions_for_message(
+            message,
+            unified_result,
+            supplied=laravel_emotion_analysis.get('goemotions')
+                if isinstance(laravel_emotion_analysis, dict) else None,
+        )
+        hybrid_emotion_result = _hybrid_emotion({
+            'emotion': emotion,
+            'confidence': emotion_confidence,
+            'source': emotion_source,
+            'method': emotion_source,
+        }, goemotions_result, unified_result)
+        if hybrid_emotion_result.get('fusion_enabled') and hybrid_emotion_result.get('override_applied'):
+            emotion = str(hybrid_emotion_result.get('response_emotion') or emotion)
+            emotion_source = 'hybrid'
+        if isinstance(semantic_result, dict):
+            semantic_result['hybrid_emotion'] = hybrid_emotion_result
+
         sys.stderr.write(f"[FINAL_EMOTION] emotion={emotion}, confidence={emotion_confidence:.4f}, source={emotion_source}\n")
         sys.stderr.flush()
         print(f"[EMOTION_FINAL] {emotion} ({emotion_confidence:.0%}) from {emotion_source}")
@@ -1135,6 +1272,9 @@ def chat():
         confidence_type = 'model_softmax_max' if is_trained_emotion_source else (
             'keyword_heuristic_score' if emotion_source == 'keyword_fallback' else 'semantic_heuristic_score'
         )
+        if hybrid_emotion_result.get('override_applied'):
+            confidence_type = 'hybrid_non_calibrated'
+            emotion_uncertain = True
 
         # Initialize ml_system default value
         ml_system = 'unknown'
@@ -1180,11 +1320,11 @@ def chat():
                 # Pass semantic_result and context_result to hybrid engine
                 # These provide better context for response generation
                 # NOTE: ollama_understanding is now None (refactored into single call)
-                # Set correlation ID on hybrid engine for use in Ollama call
+                # Set correlation ID on the Gemini request for diagnostics.
                 if _hybrid_engine:
                     _hybrid_engine._correlation_id = CORRELATION_ID
                 
-                hybrid_result = generate_hybrid_response(
+                generation_result = generate_hybrid_response(
                     message,
                     emotion,
                     emotion_confidence,
@@ -1198,64 +1338,47 @@ def chat():
                     emotion_response_context=emotion_response_context,
                 )
                 
-                queue_code = hybrid_result.get('error_code')
+                queue_code = generation_result.get('error_code')
                 if queue_code in {'GPU_QUEUE_BUSY', 'GPU_REQUEST_IN_PROGRESS'}:
                     status = 409 if queue_code == 'GPU_REQUEST_IN_PROGRESS' else 429
                     return jsonify({
                         'success': False,
                         'code': queue_code,
-                        'error': hybrid_result.get('error', 'The local AI is busy. Please retry shortly.'),
-                        'retry_after_seconds': hybrid_result.get('retry_after_seconds', 5),
+                        'error': generation_result.get('error', 'The AI service is busy. Please retry shortly.'),
+                        'retry_after_seconds': generation_result.get('retry_after_seconds', 5),
                     }), status
 
                 # Check if hybrid actually succeeded or fell back
-                ml_system = hybrid_result.get('ml_system', 'unknown')
-                response_source = hybrid_result.get('response_source')
+                ml_system = generation_result.get('ml_system', 'unknown')
+                response_source = generation_result.get('response_source')
                 if not response_source:
-                    response_source = 'gemma' if ml_system == 'hybrid_active' else 'fallback'
-                model_used = hybrid_result.get('model_used') if ml_system == 'hybrid_active' else None
+                    response_source = 'gemini' if ml_system == 'hybrid_active' else 'fallback'
+                model_used = generation_result.get('model_used') if ml_system == 'hybrid_active' else None
                 if ml_system == 'hybrid_active' and not model_used:
-                    model_used = 'gemma3:4b'
+                    model_used = os.getenv('GEMINI_MODEL', 'gemini-3.5-flash-lite')
                 fallback_reason = getattr(_hybrid_engine, '_last_fallback_reason', None)
                 
                 if ml_system == 'hybrid_active':
-                    response = hybrid_result.get('response', 'I am here to listen.')
-                    analysis = hybrid_result.get('analysis', {})
-                    emotion_confidence = hybrid_result.get('confidence', emotion_confidence)
+                    response = generation_result.get('response', 'I am here to listen.')
+                    analysis = generation_result.get('analysis', {})
+                    emotion_confidence = generation_result.get('confidence', emotion_confidence)
                     print(f"[HYBRID_SUCCESS] Generated using trained model + LLM + memory context")
                 elif ml_system == 'hybrid_fallback':
-                    response = hybrid_result.get('response', 'I am here to listen.')
-                    analysis = hybrid_result.get('analysis', {})
-                    emotion_confidence = hybrid_result.get('confidence', emotion_confidence)
-                    print(f"[DEBUG5] Using TEMPLATE FALLBACK (Ollama timeout or unavailable)")
+                    response = generation_result.get('response', 'I am here to listen.')
+                    analysis = generation_result.get('analysis', {})
+                    emotion_confidence = generation_result.get('confidence', emotion_confidence)
+                    print(f"[DEBUG5] Using safe fallback (Gemini unavailable or timeout)")
                 else:
                     # Fallback if hybrid fails completely
                     response = "I'm here to listen and support you."
                     analysis = {'emotion': emotion, 'crisis_level': 'none', 'model_type': 'hybrid_fallback'}
                     print(f"[HYBRID_FALLBACK] Hybrid failed, using fallback")
             except Exception as e:
-                print(f"[HYBRID_ERROR] {e}")
+                print(f"[HYBRID_ERROR] error_type={type(e).__name__}")
                 response = f"I'm here to listen and support you."
                 analysis = {'emotion': emotion, 'crisis_level': 'none', 'model_type': 'error_fallback'}
                 response_source = 'error_fallback'
                 fallback_reason = 'hybrid_exception'
-        elif _smart_gen == "llm":
-            # LLM only fallback
-            print(f"[GENERATE] Using LLM only (no trained model)")
-            ml_system = 'llm'
-            response_source = 'llm'
-            model_used = 'ollama'
-            try:
-                from llm_response_generator import generate_llm_response
-                llm_result = generate_llm_response(message, conversation_history, emotion)
-                response = llm_result.get('response', 'I am here to listen.')
-                analysis = llm_result.get('analysis', {})
-            except Exception as e:
-                print(f"[LLM_ERROR] {e}")
-                response = f"I'm here to listen and support you."
-                analysis = {'emotion': emotion, 'crisis_level': 'none', 'model_type': 'fallback'}
-                response_source = 'llm_fallback'
-                fallback_reason = 'llm_exception'
         elif _smart_gen:
             # Template-based fallback (not ideal but better than nothing)
             print(f"[GENERATE] Using template-based fallback")
@@ -1284,9 +1407,9 @@ def chat():
         
         # FIX: Log based on actual ml_system value, not generator type
         if ml_system == 'hybrid_active':
-            print(f"[DEBUG5] Using HYBRID SYSTEM (Ollama-generated response)")
+            print(f"[DEBUG5] Using HYBRID SYSTEM (Gemini-generated response)")
         elif ml_system == 'hybrid_fallback':
-            print(f"[DEBUG5] Using FALLBACK RESPONSE (Ollama unavailable or timeout)")
+            print(f"[DEBUG5] Using FALLBACK RESPONSE (Gemini unavailable or timeout)")
         else:
             print(f"[DEBUG5] Using UNKNOWN SYSTEM ({ml_system})")
         
@@ -1411,6 +1534,7 @@ def chat():
             'response': response,
             'ml_system': ml_system,  # Track which system generated the response
             'response_source': response_source,
+            'model_used': model_used,
             'confidence': float(emotion_confidence) if emotion_confidence else 0.7,
             'emotion_source': emotion_source,  # NEW: Track where emotion came from
             'confidence_type': confidence_type,
@@ -1442,6 +1566,8 @@ def chat():
                 'quality_recovery_applied': analysis.get('quality_recovery_applied', False),
                 'quality_recovery_reason': analysis.get('quality_recovery_reason'),
                 'response_origin': analysis.get('response_origin', response_source),
+                'goemotions': goemotions_result,
+                'hybrid_emotion': hybrid_emotion_result,
             },
             'context_analysis': {
                 'interaction_type': context_result['interaction_type'] if context_result else 'UNKNOWN',
@@ -1459,7 +1585,9 @@ def chat():
             # TASK 6: Add secondary safety signal - Flask observations without overriding Laravel
             'secondary_safety_signal': secondary_safety_signal,
             'semantic_analysis': semantic_result if semantic_result else {},
-            'unified_analysis': unified_result.to_dict() if unified_result else {}
+            'unified_analysis': unified_result.to_dict() if unified_result else {},
+            'goemotions': goemotions_result,
+            'hybrid_emotion': hybrid_emotion_result,
         }
         
         # TASK 9.1: Add fusion shadow diagnostic fields if enabled
@@ -1468,8 +1596,8 @@ def chat():
         
         # TRACE END: Log final summary with correlation ID
         import sys
-        print(f"\n[TRACE_END] correlation_id={CORRELATION_ID} total_ollama_calls=1 total_duration_ms={__import__('time').time()*1000:.0f}")
-        sys.stderr.write(f"[TRACE_END] correlation_id={CORRELATION_ID} total_ollama_calls=1\n")
+        print(f"\n[TRACE_END] correlation_id={CORRELATION_ID} response_provider={response_source} total_duration_ms={__import__('time').time()*1000:.0f}")
+        sys.stderr.write(f"[TRACE_END] correlation_id={CORRELATION_ID} response_provider={response_source}\n")
         sys.stderr.flush()
         
         # LONG-TERM MEMORY: Store this conversation for future reference
@@ -1489,7 +1617,7 @@ def chat():
                     'timestamp': str(__import__('datetime').datetime.now())
                 }
             except Exception as e:
-                print(f"[MEMORY_STORE_ERROR] Failed to store memories: {e}")
+                print(f"[MEMORY_STORE_ERROR] error_type={type(e).__name__}")
                 response_dict['memory'] = {'error': str(e)}
         
         # SHADOW MODE: Optional trained classifier diagnostics (if enabled)
@@ -1809,60 +1937,41 @@ print("="*60)
 
 @app.route('/internal/crisis-assessment', methods=['POST'])
 def internal_crisis_assessment():
-    """Authenticated, loopback-only Gemma crisis classification transport."""
+    """Authenticated, loopback-only crisis assessment transport."""
     from inference_bridge_auth import verify_crisis_bridge
-    from gpu_inference_queue import queue as gpu_queue, InferenceQueueBusy, InferenceAlreadyQueued, InferenceQueueUnavailable
     allowed, detail, status = verify_crisis_bridge()
     if not allowed:
         return jsonify({'success': False, 'code': detail}), status
     data = request.get_json(silent=True) or {}
     prompt = str(data.get('prompt', ''))
-    model = str(data.get('model', 'gemma3:4b'))
     if str(data.get('request_id', '')) != detail:
         return jsonify({'success': False, 'code': 'request_id_mismatch'}), 400
-    if not prompt or len(prompt) > 24000 or model != 'gemma3:4b':
+    if not prompt or len(prompt) > 24000 or data.get('provider', 'gemini') != 'gemini':
         return jsonify({'success': False, 'code': 'invalid_crisis_request'}), 400
+    gemini_key = os.getenv('GEMINI_API_KEY', '').strip()
+    if not gemini_key:
+        return jsonify({'success': False, 'code': 'gemini_unavailable'}), 503
     try:
-        with gpu_queue.acquire(detail, priority='crisis') as admission:
-            gemini_key = os.getenv('GEMINI_API_KEY')
-            if gemini_key:
-                try:
-                    from gemini_bridge import GeminiBridge
-                    bridge = GeminiBridge(api_key=gemini_key)
-                    if bridge.is_available():
-                        res = bridge.generate(prompt, temperature=float(data.get('temperature', 0.3)))
-                        content = res.get('response', '')
-                        if content and content.strip():
-                            return jsonify({'success': True, 'response': content, 'queue_wait_ms': admission.wait_ms})
-                except Exception as e:
-                    import sys
-                    sys.stderr.write(f"[GEMINI_CRISIS_FALLBACK_TO_OLLAMA] {e}\n")
-                    sys.stderr.flush()
-
-            response = requests.post('http://127.0.0.1:11434/api/generate', json={
-                'model': model, 'prompt': prompt, 'stream': False,
-                'options': {'temperature': float(data.get('temperature', 0.3))},
-            }, timeout=(5, min(100, max(10, int(os.getenv('MINDCARE_CRISIS_OLLAMA_READ_TIMEOUT', '90'))))))
-            if response.status_code != 200:
-                return jsonify({'success': False, 'code': 'ollama_unavailable'}), 503
-            content = response.json().get('response', '')
-            if not isinstance(content, str) or not content.strip():
-                return jsonify({'success': False, 'code': 'invalid_model_response'}), 503
-            return jsonify({'success': True, 'response': content, 'queue_wait_ms': admission.wait_ms})
-    except InferenceAlreadyQueued:
-        return jsonify({'success': False, 'code': 'GPU_REQUEST_IN_PROGRESS'}), 409
-    except InferenceQueueBusy:
-        return jsonify({'success': False, 'code': 'GPU_QUEUE_BUSY'}), 429
-    except InferenceQueueUnavailable:
-        return jsonify({'success': False, 'code': 'GPU_QUEUE_UNAVAILABLE'}), 503
-    except requests.RequestException:
-        return jsonify({'success': False, 'code': 'ollama_unavailable'}), 503
+        from gemini_bridge import GeminiBridge
+        bridge = GeminiBridge(api_key=gemini_key)
+        if not bridge.is_available():
+            return jsonify({'success': False, 'code': 'gemini_unavailable'}), 503
+        res = bridge.generate(prompt, temperature=float(data.get('temperature', 0.3)))
+        content = res.get('response', '')
+        if not isinstance(content, str) or not content.strip():
+            return jsonify({'success': False, 'code': 'invalid_model_response'}), 503
+        return jsonify({'success': True, 'response': content, 'provider': 'gemini', 'model': bridge.model})
+    except Exception as e:
+        import sys
+        # Gemini URLs contain the API key; log only the exception type.
+        sys.stderr.write(f"[GEMINI_CRISIS_REQUEST_FAILED] error_type={type(e).__name__}\n")
+        sys.stderr.flush()
+        return jsonify({'success': False, 'code': 'gemini_unavailable'}), 503
 
 @app.route('/internal/magi-resource-recommendations', methods=['POST'])
 def internal_magi_resource_recommendations():
-    """Authenticated local resource selection; never uses the chat or memory path."""
+    """Authenticated resource selection; never uses the chat or memory path."""
     from inference_bridge_auth import verify_crisis_bridge
-    from gpu_inference_queue import queue as gpu_queue, InferenceQueueBusy, InferenceAlreadyQueued, InferenceQueueUnavailable
     from magi_resource_recommendations import generate, RecommendationError
     allowed, detail, status = verify_crisis_bridge('/internal/magi-resource-recommendations')
     if not allowed:
@@ -1871,55 +1980,16 @@ def internal_magi_resource_recommendations():
     if not isinstance(data, dict) or data.get('request_id') != detail:
         return jsonify({'success': False, 'code': 'invalid_request'}), 400
     try:
-        with gpu_queue.acquire(detail, priority='normal'):
-            result = generate(data.get('messages'), data.get('resources'))
+        result = generate(data.get('messages'), data.get('resources'))
         return jsonify({'success': True, 'recommendations': result})
-    except (InferenceQueueBusy, InferenceAlreadyQueued):
-        return jsonify({'success': False, 'code': 'GPU_QUEUE_BUSY'}), 429
-    except (InferenceQueueUnavailable, RecommendationError):
+    except RecommendationError:
         return jsonify({'success': False, 'code': 'recommendations_unavailable'}), 503
 
 
 @app.route('/internal/detailed-emotion-shadow', methods=['POST'])
 def internal_detailed_emotion_shadow():
-    """Consent-gated, non-persisting 35-label shadow assessment.
-
-    This route is disabled unless explicitly enabled after an approved final
-    evaluation. It never participates in normal chat, crisis routing, or Admin
-    analytics and is protected by the same loopback/HMAC bridge as crisis work.
-    """
-    if (
-        os.getenv('MINDCARE_DETAILED_EMOTION_SHADOW_ENABLED', 'false').lower() != 'true'
-        or os.getenv('MINDCARE_DETAILED_EMOTION_SHADOW_APPROVED', 'false').lower() != 'true'
-    ):
-        return jsonify({'success': False, 'code': 'DETAILED_SHADOW_DISABLED'}), 404
-    from inference_bridge_auth import verify_crisis_bridge
-    from detailed_emotion_shadow import DetailedEmotionShadowInterpreter, DetailedShadowUnavailable
-    allowed, detail, status = verify_crisis_bridge('/internal/detailed-emotion-shadow')
-    if not allowed:
-        return jsonify({'success': False, 'code': detail}), status
-    data = request.get_json(silent=True) or {}
-    if str(data.get('request_id', '')) != detail:
-        return jsonify({'success': False, 'code': 'request_id_mismatch'}), 400
-    if data.get('consent_granted') is not True or data.get('consent_purpose') != 'emotion_shadow_evaluation':
-        return jsonify({'success': False, 'code': 'shadow_consent_required'}), 403
-    try:
-        revision = int(data.get('consent_revision', 0))
-    except (TypeError, ValueError):
-        revision = 0
-    if revision < 1 or not str(data.get('user_id', '')).strip():
-        return jsonify({'success': False, 'code': 'shadow_consent_metadata_required'}), 403
-    try:
-        result = DetailedEmotionShadowInterpreter().assess(
-            str(data.get('message', '')),
-            consent_granted=True,
-            request_id=detail,
-        )
-        return jsonify({'success': True, 'shadow': result, 'production_classifier_unchanged': True})
-    except DetailedShadowUnavailable as exc:
-        code = str(exc) or 'DETAILED_SHADOW_UNAVAILABLE'
-        response_status = 429 if code in {'GPU_QUEUE_BUSY', 'GPU_REQUEST_IN_PROGRESS'} else 503
-        return jsonify({'success': False, 'code': code, 'shadow_only': True}), response_status
+    """Retired Gemma shadow endpoint; normal production inference is Gemini-only."""
+    return jsonify({'success': False, 'code': 'DETAILED_SHADOW_RETIRED'}), 404
 # Flask development server launcher (if run directly)
 if __name__ == '__main__':
     # Keep the direct development entry point aligned with the secure wrapper

@@ -14,8 +14,30 @@
 @media(max-width:760px){.avi{padding:15px 11px 26px}.avi-head{align-items:flex-start;flex-direction:column}.avi-counts{grid-template-columns:repeat(2,minmax(0,1fr))}.avi-filter{grid-template-columns:1fr 1fr}.avi-filter .wide{grid-column:1/-1}.avi-filter .avi-btn{width:100%}}
 </style>
 @include('admin.partials.workspace-polish')
+<style>
+@media(max-width:1024px){
+    body.admin-layout{display:block;width:100%;max-width:100vw;min-width:0;height:auto!important;min-height:100dvh;overflow-x:hidden;overflow-y:auto!important;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+    body.admin-layout .app-main{display:block;grid-column:1 / -1;grid-row:auto;position:relative;left:0;width:100%;max-width:100vw;min-width:0;height:auto!important;min-height:0;margin:0;padding:0;overflow:visible!important;overscroll-behavior-y:auto;touch-action:pan-y}
+    body.admin-layout .app-main>.content-wrapper{display:block;position:relative;left:0;width:100%;max-width:100vw;min-width:0;height:auto;margin:0;padding:0;overflow:visible}
+    body.admin-layout .app-main .avi{display:block;width:100%;min-width:0;max-width:980px;margin:0 auto;padding:16px clamp(12px,3vw,22px) 28px}
+    body.admin-layout .app-main .avi>*{min-width:0;max-width:100%}
+    body.admin-layout .app-main .avi nav.avi-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;min-width:0;overflow:visible}
+    body.admin-layout .app-main .avi nav.avi-tabs[aria-label="Filter by account creation workflow"]{grid-template-columns:minmax(0,1fr)}
+    body.admin-layout .app-main .avi .avi-tab{min-width:0;justify-content:space-between;flex-wrap:wrap;white-space:normal;overflow-wrap:anywhere}
+    body.admin-layout .app-main .avi .avi-tab b{flex:0 0 auto;margin-left:6px}
+    body.admin-layout .app-main .avi .avi-filter{grid-template-columns:minmax(0,1fr);min-width:0}
+    body.admin-layout .app-main .avi .avi-filter .wide{grid-column:auto}
+    body.admin-layout .app-main .avi .avi-filter>div:not(.wide){grid-column:auto}
+}
+@media(max-width:480px){
+    body.admin-layout .app-main .avi .avi-counts{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+</style>
+<style>.avi-flash{margin:0 0 12px;padding:11px 13px;border:1px solid #b7d9c5;border-radius:10px;background:#edf8f2;color:#103f32;font-size:12px;line-height:1.5}</style>
 <main class="avi">
     <header class="avi-head"><div><span class="avi-kicker">Identity &amp; access</span><h1>Account verification</h1><p>Review student and counselor applications before granting access to protected MAGIREM AI features.</p></div><a class="avi-btn avi-btn--light avi-back" href="{{ route('admin.users') }}" aria-label="Back to users" title="Back to users"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 12H5m7-7-7 7 7 7"/></svg></a></header>
+    @if(session('success'))<div class="avi-flash" role="status">{{ session('success') }}</div>@endif
+    @if(session('info'))<div class="avi-flash" role="status">{{ session('info') }}</div>@endif
     <section class="avi-counts" aria-label="Application totals">
         <div class="avi-count"><strong>{{ $counts->sum('aggregate') }}</strong><span>All applications</span></div>
         @foreach($statusNames as $key=>$label)<div class="avi-count"><strong>{{ $countFor($key) }}</strong><span>{{ $label }}</span></div>@endforeach
@@ -36,9 +58,9 @@
     </form>
     <section class="avi-table-shell" aria-label="Account applications">
         @if($applications->isEmpty())<div class="avi-empty">No applications match these filters.</div>@else
-        <div class="avi-table-wrap" role="region" aria-label="Applications; scroll horizontally to view all columns" tabindex="0"><table class="avi-table"><thead><tr><th>Applicant</th><th>Role</th><th>Campus / office</th><th>Reviewer identity check</th><th>Status</th><th>Submitted</th><th><span class="sr-only">Review</span></th></tr></thead><tbody>
+        <div class="avi-table-wrap" role="region" aria-label="Applications; details are shown as cards on small screens" tabindex="0"><table class="avi-table"><thead><tr><th>Applicant</th><th>Role</th><th>Campus / office</th><th>Reviewer identity check</th><th>Status</th><th>Submitted</th><th><span class="sr-only">Review</span></th></tr></thead><tbody>
             @foreach($applications as $application)
-                <tr><td><div class="avi-person"><span class="avi-avatar" aria-hidden="true">{{ mb_substr($application->name,0,1) }}</span><div><strong>{{ $application->name }}</strong><small>{{ $application->institutional_email }}</small><small>{{ $application->admin_created_account ? 'Admin-created account' : 'Self-registration' }}</small></div></div></td><td>{{ ucfirst($application->requested_role) }}</td><td>{{ $application->campus ?: '—' }}</td><td>{{ $application->institutional_verified_at && $application->approval_reviewer_id ? 'Reviewer confirmed' : ($application->institutional_verified_at ? 'Legacy timestamp' : 'Not confirmed') }}</td><td><span class="avi-pill avi-pill--{{ $application->approval_status }}">{{ str_replace('_',' ',$application->approval_status) }}</span></td><td>{{ optional($application->approval_submitted_at)->format('M j, Y') ?: '—' }}</td><td><a class="avi-btn avi-btn--light" href="{{ route('admin.account-verification.show',$application) }}">Review</a></td></tr>
+                <tr><td data-label="Applicant"><div class="avi-person"><span class="avi-avatar" aria-hidden="true">{{ mb_substr($application->name,0,1) }}</span><div><strong>{{ $application->name }}</strong><small>{{ $application->institutional_email }}</small><small>{{ $application->admin_created_account ? 'Admin-created account' : 'Self-registration' }}</small></div></div></td><td data-label="Role">{{ ucfirst($application->requested_role) }}</td><td data-label="Campus / office">{{ $application->campus ?: '—' }}</td><td data-label="Reviewer identity check">{{ $application->institutional_verified_at && $application->approval_reviewer_id ? 'Reviewer confirmed' : ($application->institutional_verified_at ? 'Legacy timestamp' : 'Not confirmed') }}</td><td data-label="Status"><span class="avi-pill avi-pill--{{ $application->approval_status }}">{{ str_replace('_',' ',$application->approval_status) }}</span></td><td data-label="Submitted">{{ optional($application->approval_submitted_at)->format('M j, Y') ?: '—' }}</td><td data-label="Review"><a class="avi-btn avi-btn--light" href="{{ route('admin.account-verification.show',$application) }}">Review</a></td></tr>
             @endforeach
         </tbody></table></div>
         <div class="avi-pagination">{{ $applications->links() }}</div>

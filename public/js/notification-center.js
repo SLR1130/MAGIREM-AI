@@ -66,6 +66,7 @@
     }
     function notificationIcon(type) {
         if (type === 'appointment') return 'appointment';
+        if (type === 'call') return 'message';
         if (type === 'message') return 'message';
         if (['community_reaction', 'community_comment', 'community_reply', 'community'].includes(type)) return 'community';
         if (['account', 'system'].includes(type)) return 'account';
@@ -114,6 +115,7 @@
     }
     function browserAlertTitle(item) {
         if (item?.type === 'appointment') return 'Appointment update';
+        if (item?.type === 'call') return 'Incoming call';
         if (item?.type === 'message') return 'New message';
         if (['community_reaction', 'community_comment', 'community_reply', 'community'].includes(item?.type)) return 'Community activity';
         if (['account', 'system'].includes(item?.type)) return 'Account update';

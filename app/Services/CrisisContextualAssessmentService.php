@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Log;
 /**
  * CrisisContextualAssessmentService
  * 
- * Calls Gemma3 for contextual crisis assessment using structured JSON responses.
+ * Calls Gemini for contextual crisis assessment using structured JSON responses.
  * This service analyzes ambiguous messages to determine if they indicate:
  * - SAFE: No crisis indicators
  * - NEEDS_CONFIRMATION: Ambiguous message requiring clarification
@@ -22,7 +22,7 @@ class CrisisContextualAssessmentService
 {
     
     /**
-     * Perform structured crisis assessment using Gemma3
+     * Perform structured crisis assessment using Gemini
      * 
      * Returns a structured JSON assessment object with:
      * - risk_category: SAFE | NEEDS_CONFIRMATION | HIGH_RISK
@@ -55,12 +55,12 @@ class CrisisContextualAssessmentService
             $startTime = microtime(true);
             
             // The existing prompt and response contract are preserved; only the
-            // local transport now goes through Flask's authenticated GPU gate.
+            // local bridge transport changes while Gemini handles inference.
             $requestId = 'crisis-' . bin2hex(random_bytes(16));
             $response = app(InferenceBridgeClient::class)->crisis([
                 'request_id' => $requestId,
                 'prompt' => "{$systemPrompt}\n\n{$userPrompt}",
-                'model' => 'gemma3:4b',
+                'provider' => 'gemini',
                 'temperature' => 0.3,
             ]);
             
@@ -71,17 +71,17 @@ class CrisisContextualAssessmentService
                 return $this->getFallbackSafeResponse('No response from model');
             }
             
-            $gemmaText = $response['response'];
+            $geminiText = $response['response'];
             Log::info('[CRISIS_ASSESSMENT_RESPONSE_RECEIVED]', [
                 'elapsed_ms' => $elapsed,
-                'response_length' => strlen($gemmaText)
+                'response_length' => strlen($geminiText)
             ]);
             
-            // Extract JSON from Gemma response
-            $assessment = $this->parseGemmaResponse($gemmaText);
+            // Extract and validate Gemini's JSON response.
+            $assessment = $this->parseGeminiResponse($geminiText);
             
             if (!$assessment) {
-                Log::warning('[CRISIS_ASSESSMENT_PARSE_FAILED]', ['response' => substr($gemmaText, 0, 200)]);
+                Log::warning('[CRISIS_ASSESSMENT_PARSE_FAILED]', ['response' => substr($geminiText, 0, 200)]);
                 return $this->getFallbackSafeResponse('Could not parse model response');
             }
             
@@ -103,8 +103,8 @@ class CrisisContextualAssessmentService
     }
     
     /**
-     * Build the system prompt for Gemma3
-     * This prompt instructs Gemma to provide structured crisis analysis
+     * Build the system prompt for Gemini.
+     * This prompt requests structured crisis analysis.
      */
     private function getSystemPrompt(): string
     {
@@ -253,10 +253,10 @@ PROMPT;
     }
     
     /**
-     * Parse Gemma response to extract JSON
-     * Gemma may include markdown formatting or extra text, so we extract the JSON object
+     * Parse Gemini response to extract JSON.
+     * The model may include markdown formatting, so extract the JSON object.
      */
-    private function parseGemmaResponse(string $response): ?array
+    private function parseGeminiResponse(string $response): ?array
     {
         // Try to extract JSON object from response
         // Look for { ... } pattern
@@ -298,7 +298,8 @@ PROMPT;
                     'reason' => substr((string)($data['reason'] ?? 'Assessment complete'), 0, 200),
                     'clarification_needed' => (bool)($data['clarification_needed'] ?? false),
                     'clarification_question' => $data['clarification_question'] ?? null,
-                    'gemma_response' => substr($response, 0, 500), // Store for debugging
+                    // Retain the legacy field name for existing confirmation-flow records.
+                    'gemma_response' => substr($response, 0, 500),
                 ];
                 
             } catch (\Exception $e) {
@@ -314,7 +315,7 @@ PROMPT;
     }
     
     /**
-     * Get a safe fallback response when Gemma fails
+     * Get a safe fallback response when Gemini fails
      * Conservative: when in doubt, treat as NEEDS_CONFIRMATION
      */
     private function getFallbackSafeResponse(string $error = ''): array
@@ -338,7 +339,7 @@ PROMPT;
     }
     
     /**
-     * Map Gemma's risk_category to Laravel's crisis level
+     * Map the model's risk_category to Laravel's crisis level
      * For integration with existing EnhancedCrisisAnalysisService
      */
     public function mapToCrisisLevel(string $riskCategory): string

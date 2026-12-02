@@ -1,0 +1,8 @@
+.magirem-intro[hidden]{display:none!important}
+.magirem-intro{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;overflow:hidden;background:#f6f0e7;color:#103f32;font-family:Inter,"Plus Jakarta Sans",system-ui,sans-serif}
+.magirem-intro__content{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;width:100%;padding:24px}
+.magirem-intro__video{box-sizing:border-box;display:block;width:min(720px,calc(100vw - 48px));height:auto;aspect-ratio:16 / 9;object-fit:contain}
+.magirem-intro__caption{margin:14px 0 0;color:#5d7667;font-size:13px;line-height:1.4;letter-spacing:.025em;text-align:center}
+.magirem-intro__sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+html.magirem-intro-open{overflow:hidden}
+@media(max-height:500px){.magirem-intro__content{padding:16px}.magirem-intro__video{width:auto;height:min(72vh,calc(100vh - 96px));max-width:calc(100vw - 32px)}.magirem-intro__caption{margin-top:8px}}

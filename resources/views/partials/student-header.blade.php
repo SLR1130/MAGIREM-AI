@@ -5,10 +5,22 @@
         'student.coping-toolkit',
         'student.resources',
         'student.resources.search',
-        'student.resources.show'
+        'student.resources.show',
+        'student.journal',
+        'student.journal.*',
+        'student.entries',
+        'student.create-entry'
     );
 @endphp
 <style id="minsuanscore-student-header">
+    @view-transition { navigation: auto; }
+    ::view-transition-old(root) { animation: mindcare-card-out 150ms cubic-bezier(.4,0,1,1) both; }
+    ::view-transition-new(root) { animation: mindcare-card-in 260ms cubic-bezier(.22,1,.36,1) both; }
+    @keyframes mindcare-card-out { from { opacity:1; transform:translateX(0) rotateY(0) scale(1); } to { opacity:0; transform:translateX(-28px) rotateY(-4deg) scale(.985); } }
+    @keyframes mindcare-card-in { from { opacity:0; transform:translateX(28px) rotateY(4deg) scale(.985); } to { opacity:1; transform:translateX(0) rotateY(0) scale(1); } }
+    @media (prefers-reduced-motion: reduce) {
+        ::view-transition-old(root), ::view-transition-new(root) { animation: none !important; transform: none !important; }
+    }
     body.student-header-layout {
         display: block;
         min-height: 100dvh;
@@ -667,13 +679,6 @@
                 <span class="nav-label">AI Companion</span>
             </a>
 
-            <a href="{{ route('student.journal') }}" class="{{ request()->routeIs('student.journal', 'student.entries', 'student.create-entry') ? 'is-active' : '' }}" title="Journal">
-                <span class="nav-icon-wrap" aria-hidden="true">
-                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
-                </span>
-                <span class="nav-label">Journal</span>
-            </a>
-
             <a href="{{ route('student.appointments') }}" class="{{ request()->routeIs('student.appointments', 'student.request-appointment', 'student.counseling-requests') ? 'is-active' : '' }}" title="Appointments">
                 <span class="nav-icon-wrap" aria-hidden="true">
                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
@@ -697,6 +702,12 @@
                     <svg class="chevron-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="m6 9 6 6 6-6"/></svg>
                 </summary>
                 <div class="student-more-menu">
+                    <a href="{{ route('student.journal') }}" class="{{ request()->routeIs('student.journal', 'student.journal.*') ? 'is-active' : '' }}">
+                        <span class="menu-icon-wrap" aria-hidden="true">
+                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+                        </span>
+                        <span>Notes</span>
+                    </a>
                     <a href="{{ route('student.insights') }}" class="{{ request()->routeIs('student.insights') ? 'is-active' : '' }}">
                         <span class="menu-icon-wrap" aria-hidden="true">
                             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
@@ -724,8 +735,8 @@
             @include('components.notification-dropdown')
             <button type="button" class="student-topbar-profile" data-account-menu-open aria-label="Open account menu">
                 <span class="student-topbar-avatar">
-                    @if(auth()->user()->profile_picture)
-                        <img src="{{ asset(auth()->user()->profile_picture) }}" alt="{{ auth()->user()->name }}">
+                    @if(auth()->user()->profile_picture_url)
+                        <img src="{{ auth()->user()->profile_picture_url }}" alt="{{ auth()->user()->name }}">
                     @else
                         {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
                     @endif
@@ -749,13 +760,6 @@
             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456z"/></svg>
         </span>
         <span class="dock-text">MAGI</span>
-    </a>
-
-    <a href="{{ route('student.journal') }}" class="dock-item {{ request()->routeIs('student.journal', 'student.entries', 'student.create-entry') ? 'is-active' : '' }}" title="Journal" aria-label="Journal">
-        <span class="dock-icon">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
-        </span>
-        <span class="dock-text">Journal</span>
     </a>
 
     <a href="{{ route('student.appointments') }}" class="dock-item {{ request()->routeIs('student.appointments', 'student.request-appointment', 'student.counseling-requests') ? 'is-active' : '' }}" title="Appointments" aria-label="Appointments">
@@ -790,6 +794,15 @@
             <button type="button" class="sheet-close-btn" data-sheet-close aria-label="Close explore">&times;</button>
         </div>
         <div class="sheet-grid">
+            <a href="{{ route('student.journal') }}" class="sheet-item {{ request()->routeIs('student.journal', 'student.journal.*') ? 'is-active' : '' }}">
+                <span class="sheet-icon" aria-hidden="true">
+                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+                </span>
+                <div class="sheet-copy">
+                    <strong>Notes</strong>
+                    <small>Write and revisit your notes</small>
+                </div>
+            </a>
             <a href="{{ route('student.insights') }}" class="sheet-item {{ request()->routeIs('student.insights') ? 'is-active' : '' }}">
                 <span class="sheet-icon" aria-hidden="true">
                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>

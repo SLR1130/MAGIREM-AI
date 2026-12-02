@@ -42,6 +42,11 @@ class AuthController extends Controller
                 return redirect()->route('account.status');
             }
 
+            $recoveryPath = $this->authorizedRecoveryPath($request->session()->pull('url.intended'), $user);
+            if ($recoveryPath !== null) {
+                return redirect()->to($recoveryPath);
+            }
+
             if ($user->isAdmin()) {
                 return redirect()->route('admin.dashboard');
             } elseif ($user->isCounselor()) {
@@ -54,6 +59,43 @@ class AuthController extends Controller
         return back()->withErrors([
             'email' => 'The provided credentials do not match our records.',
         ])->onlyInput('email');
+    }
+
+    private function authorizedRecoveryPath(mixed $candidate, object $user): ?string
+    {
+        if (!is_string($candidate)
+            || $candidate === ''
+            || !str_starts_with($candidate, '/')
+            || str_starts_with($candidate, '//')
+            || str_contains($candidate, '\\')
+            || str_contains($candidate, '%')
+            || preg_match('#(?:^|/)\.{1,2}(?:/|$)#', $candidate)
+            || preg_match('/[\x00-\x1F\x7F]/', $candidate)) {
+            return null;
+        }
+
+        $parts = parse_url($candidate);
+        if (!is_array($parts)
+            || isset($parts['scheme'])
+            || isset($parts['host'])
+            || isset($parts['query'])
+            || isset($parts['fragment'])
+            || ($parts['path'] ?? null) !== $candidate
+            || in_array($candidate, ['/login', '/logout'], true)) {
+            return null;
+        }
+
+        if (preg_match('#^/admin(?:/|$)#', $candidate) && !$user->isAdmin()) {
+            return null;
+        }
+        if (preg_match('#^/counselor(?:/|$)#', $candidate) && !$user->isCounselor()) {
+            return null;
+        }
+        if (preg_match('#^/student(?:/|$)#', $candidate) && !$user->isStudent()) {
+            return null;
+        }
+
+        return $candidate;
     }
 
     public function logout(Request $request)

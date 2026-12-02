@@ -69,4 +69,32 @@ class StudentInsightsExperienceTest extends TestCase
         $this->actingAs($student)->get(route('student.insights'))->assertOk()
             ->assertDontSee('</script><script>alert(1)</script>', false);
     }
+
+    public function test_insights_tabs_have_accessible_names_and_compact_mobile_labels(): void
+    {
+        $student = User::factory()->create(['role' => 'student']);
+
+        $this->actingAs($student)->get(route('student.insights'))->assertOk()
+            ->assertSee('role="tab"', false)
+            ->assertSee('aria-label="Overview"', false)
+            ->assertSee('aria-label="Trends"', false)
+            ->assertSee('aria-label="Conversations"', false)
+            ->assertSee('aria-label="AI Insights"', false)
+            ->assertSee('grid-template-columns:repeat(4,minmax(0,1fr))', false)
+            ->assertSee('class="mi-tab-label">Chats</span>', false)
+            ->assertSee('class="mi-tab-label">Suggestions</span>', false)
+            ->assertSee('position:static; width:auto; height:auto', false)
+            ->assertSee('ArrowRight', false)
+            ->assertSee('ArrowLeft', false);
+    }
+
+    public function test_explore_sheet_is_hidden_by_default_at_all_screen_widths(): void
+    {
+        $student = User::factory()->create(['role' => 'student']);
+
+        $this->actingAs($student)->get(route('student.insights'))->assertOk()
+            ->assertSee('.student-insights-explore-sheet { display: none; }', false)
+            ->assertSee('.student-insights-explore-sheet.is-open { display: flex; }', false)
+            ->assertSee("window.matchMedia('(max-width: 990px)')", false);
+    }
 }

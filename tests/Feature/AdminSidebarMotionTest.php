@@ -19,6 +19,8 @@ class AdminSidebarMotionTest extends TestCase
             ->assertSee('<body class="app-layout admin-layout">', false)
             ->assertSee('aria-label="Administrator navigation"', false)
             ->assertSee(route('admin.dashboard'), false)
+            ->assertSee(route('counselor.dashboard'), false)
+            ->assertSee('Head Counselor')
             ->assertSee(route('student.community'), false)
             ->assertSee(route('admin.users'), false)
             ->assertSee(route('admin.reports'), false)
@@ -39,5 +41,28 @@ class AdminSidebarMotionTest extends TestCase
             ->assertSee('<body class="app-layout counselor-layout">', false)
             ->assertSee('aria-label="Counselor workspace navigation"', false)
             ->assertDontSee('aria-label="Administrator navigation"', false);
+    }
+
+    public function test_admin_retains_one_consistent_sidebar_across_counselor_and_admin_pages(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true, 'approval_status' => 'approved']);
+        $this->actingAs($admin);
+
+        foreach (['admin.dashboard', 'admin.users', 'counselor.dashboard', 'counselor.students', 'counselor.messages', 'counselor.appointments', 'student.community'] as $routeName) {
+            $response = $this->get(route($routeName))->assertOk()
+                ->assertSee('<body class="app-layout admin-layout">', false)
+                ->assertSee('aria-label="Administrator navigation"', false)
+                ->assertDontSee('aria-label="Counselor workspace navigation"', false)
+                ->assertSee('aria-controls="appSidebar" aria-expanded="false"', false);
+
+            $html = $response->getContent();
+            $this->assertSame(1, preg_match('/<nav class="sidebar-nav admin-sidebar-nav"[^>]*>(.*?)<\/nav>/s', $html, $match), $routeName);
+            $sidebar = $match[1];
+            foreach (['admin.dashboard', 'admin.users', 'admin.reports', 'counselor.dashboard', 'counselor.students', 'counselor.messages', 'counselor.appointments', 'student.community'] as $link) {
+                $this->assertStringContainsString(route($link), $sidebar, "$link missing on $routeName");
+            }
+            $this->assertSame(1, preg_match_all('/<a\b[^>]*aria-current="page"[^>]*>/s', $sidebar, $current), $routeName);
+            $this->assertStringContainsString(route($routeName), $current[0][0], "Incorrect active link on $routeName");
+        }
     }
 }

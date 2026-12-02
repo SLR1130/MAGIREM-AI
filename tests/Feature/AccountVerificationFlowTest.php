@@ -66,7 +66,7 @@ class AccountVerificationFlowTest extends TestCase
             ->assertSee('Student account applications')
             ->assertDontSee('name="requested_role"', false)
             ->assertDontSee('id="registrationForm"', false)
-            ->assertSee('assets/branding/magirem-emblem.png')
+            ->assertSee('assets/branding/magirem-intro-icon-512.png')
             ->assertDontSee('name="password"', false)
             ->assertDontSee('Microsoft sign-in', false)
             ->assertSee(route('login'), false);
@@ -91,9 +91,9 @@ class AccountVerificationFlowTest extends TestCase
 
     public function test_password_recovery_is_linked_from_login_and_uses_the_existing_guest_routes(): void
     {
-        $this->get(route('login'))->assertOk()->assertSee('Forgot password?')->assertSee(route('password.request'), false)->assertSee('assets/branding/magirem-emblem.png');
-        $this->get(route('password.request'))->assertOk()->assertSee('verified personal Gmail')->assertSee('assets/branding/magirem-logo-full.png');
-        $this->get(route('password.reset'))->assertOk()->assertSee('assets/branding/magirem-logo-full.png')->assertHeader('Referrer-Policy', 'no-referrer')->assertHeader('Cache-Control', 'max-age=0, no-store, private');
+        $this->get(route('login'))->assertOk()->assertSee('Forgot password?')->assertSee(route('password.request'), false)->assertSee('assets/branding/magirem-intro-icon-512.png');
+        $this->get(route('password.request'))->assertOk()->assertSee('verified personal Gmail')->assertSee('assets/branding/magirem-intro-icon-512.png');
+        $this->get(route('password.reset'))->assertOk()->assertSee('assets/branding/magirem-intro-icon-512.png')->assertHeader('Referrer-Policy', 'no-referrer')->assertHeader('Cache-Control', 'max-age=0, no-store, private');
         $this->assertTrue(\Illuminate\Support\Facades\Route::has('password.email'));
         $this->assertTrue(\Illuminate\Support\Facades\Route::has('password.update'));
         $this->get('/password/reset')->assertNotFound();
@@ -226,6 +226,13 @@ class AccountVerificationFlowTest extends TestCase
 
     public function test_local_registration_preview_is_loopback_only_and_requires_private_sqlite_database(): void
     {
+        $previewDirectory = storage_path('app/audit-recovery');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($previewDirectory);
+        $previewDatabase = tempnam($previewDirectory, 'registration-preview-test-');
+        $this->assertNotFalse($previewDatabase);
+        $this->beforeApplicationDestroyed(static function () use ($previewDatabase): void {
+            if (is_file($previewDatabase)) unlink($previewDatabase);
+        });
         $reviewer = $this->registrationReviewer();
         $this->app->detectEnvironment(static fn () => 'local');
         config([
@@ -246,7 +253,7 @@ class AccountVerificationFlowTest extends TestCase
 
         config([
             'database.default' => 'sqlite',
-            'database.connections.sqlite.database' => storage_path('app/audit-recovery/magirem-port8000-registration.sqlite'),
+            'database.connections.sqlite.database' => $previewDatabase,
         ]);
         $this->get('http://example.invalid/register')
             ->assertOk()
@@ -880,7 +887,7 @@ class AccountVerificationFlowTest extends TestCase
         config(['queue.default' => 'database', 'mail.default' => 'array']);
         Mail::fake();
 
-        $user = $this->pendingApplicant('student');
+        $user = $this->pendingApplicant('student', true);
         $delivery = AccountVerificationEmailDelivery::query()->create([
             'user_id' => $user->id,
             'kind' => 'approved',
@@ -946,6 +953,11 @@ class AccountVerificationFlowTest extends TestCase
     public function test_failed_mail_job_records_neutral_failure_and_does_not_leak_payload(): void
     {
         $user = $this->pendingApplicant('student');
+        $user->verificationEmail()->create([
+            'code_hash' => hash_hmac('sha256', $user->id . ':918273', (string) config('app.key')),
+            'expires_at' => now()->addMinutes(30),
+            'attempts' => 0,
+        ]);
         $delivery = AccountVerificationEmailDelivery::query()->create([
             'user_id' => $user->id,
             'kind' => 'verification_code',

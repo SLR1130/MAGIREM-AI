@@ -7,22 +7,27 @@
     display:none;
     align-items:center;
     justify-content:center;
-    padding:22px;
+    padding:clamp(12px,3vw,28px);
     background:rgba(9,31,24,.76);
     backdrop-filter:blur(12px);
 }
 .mc-video-modal.open{display:flex}
 .mc-video-card{
-    width:min(1040px,96vw);
+    width:min(1100px,100%);
+    height:min(820px,calc(100dvh - 40px));
+    max-height:100%;
+    min-height:0;
+    display:grid;
+    grid-template-rows:auto minmax(0,1fr) auto;
     border:1px solid rgba(255,255,255,.12);
-    border-radius:24px;
+    border-radius:20px;
     overflow:hidden;
     background:#0B211A;
     box-shadow:0 28px 80px rgba(0,0,0,.32);
 }
 .mc-video-topbar{
-    height:66px;
-    padding:0 18px 0 20px;
+    min-height:68px;
+    padding:12px 20px;
     display:flex;
     align-items:center;
     justify-content:space-between;
@@ -33,29 +38,34 @@
 .mc-video-title{font-size:14px;font-weight:800;letter-spacing:-.01em}
 .mc-video-status{margin-top:3px;font-size:11px;color:rgba(255,255,255,.68)}
 .mc-video-stage{
-    min-height:540px;
+    min-height:0;
+    min-width:0;
     display:grid;
     grid-template-columns:1fr;
     position:relative;
+    overflow:hidden;
     background:#071712;
 }
 .mc-video-remote{
+    display:block;
     width:100%;
     height:100%;
-    min-height:540px;
-    object-fit:cover;
+    min-width:0;
+    min-height:0;
+    object-fit:contain;
+    object-position:center;
     background:#071712;
 }
 .mc-video-local{
     position:absolute;
-    right:20px;
-    bottom:20px;
-    width:min(240px,28%);
+    right:clamp(12px,2vw,20px);
+    bottom:clamp(12px,2vw,20px);
+    width:clamp(112px,22%,220px);
     aspect-ratio:16/10;
     object-fit:cover;
-    border-radius:16px;
+    border-radius:14px;
     background:#16372D;
-    border:2px solid rgba(255,255,255,.22);
+    border:2px solid rgba(255,255,255,.72);
     box-shadow:0 12px 35px rgba(0,0,0,.25);
 }
 .mc-video-waiting{
@@ -87,12 +97,12 @@
     50%{box-shadow:0 0 0 16px rgba(230,241,235,0)}
 }
 .mc-video-controls{
-    min-height:82px;
+    min-height:78px;
     padding:14px 18px;
     display:flex;
     justify-content:center;
     align-items:center;
-    gap:10px;
+    gap:12px;
     background:#103F32;
 }
 .mc-video-control{
@@ -134,9 +144,26 @@
 .mc-incoming-btn.accept{background:#103F32;color:white;border-color:#103F32}
 @media(max-width:700px){
     .mc-video-modal{padding:0}
-    .mc-video-card{width:100vw;height:100dvh;border-radius:0}
-    .mc-video-stage,.mc-video-remote{min-height:calc(100dvh - 148px)}
-    .mc-video-local{width:34%;right:12px;bottom:12px}
+    .mc-video-card{
+        width:100%;
+        height:100dvh;
+        max-height:100dvh;
+        border:0;
+        border-radius:0;
+        grid-template-rows:auto minmax(0,1fr) auto;
+    }
+    .mc-video-topbar{min-height:64px;padding:12px 16px}
+    .mc-video-stage{min-height:0}
+    .mc-video-local{width:clamp(112px,34vw,160px);right:12px;bottom:12px}
+    .mc-video-controls{
+        min-height:76px;
+        padding:12px 16px max(12px,env(safe-area-inset-bottom));
+        gap:10px;
+    }
+}
+@media(max-width:380px){
+    .mc-video-control{width:44px;height:44px;border-radius:13px}
+    .mc-video-control.end{padding:0 13px}
 }
 </style>
 
@@ -205,8 +232,9 @@ window.MinSuansVideoCallConfig = {
     csrf: @json(csrf_token()),
     currentUserId: {{ auth()->id() }},
     role: @json((string) auth()->user()->role),
-    baseUrl: @json(url('/api/video-calls'))
+    baseUrl: @json(url('/api/video-calls')),
+    iceServers: @json(config('services.video_calls.ice_servers', []))
 };
 </script>
-<script src="{{ asset('js/minsuanscore-video-call.js') }}"></script>
+<script src="{{ asset('js/minsuanscore-video-call.js') }}?v={{ filemtime(public_path('js/minsuanscore-video-call.js')) }}"></script>
 @endonce

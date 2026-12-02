@@ -1,0 +1,35 @@
+/* Community dialogs and menus are portalled outside the Community root. */
+.mc-dialog,
+.mc-menu,
+.mc-emoji-popover {
+    --mc-forest: #103f32;
+    --mc-forest-2: #185440;
+    --mc-mint: #e7f3ea;
+    --mc-mint-2: #d5eadb;
+    --mc-gold: #e8bb45;
+    --mc-ink: #1e352c;
+    --mc-muted: #64796e;
+    --mc-line: rgba(16, 63, 50, .13);
+    --mc-shadow: 0 18px 48px rgba(16, 63, 50, .09);
+    color: var(--mc-ink);
+    font-family: Inter, "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+}
+
+.mc-dialog, .mc-dialog *,
+.mc-menu, .mc-menu *,
+.mc-emoji-popover, .mc-emoji-popover * {
+    box-sizing: border-box;
+}
+
+:where(.mc-dialog, .mc-menu) :where(button, input, select, textarea) {
+    font-family: inherit;
+}
+
+:where(.mc-dialog, .mc-menu) button {
+    cursor: pointer;
+}
+
+:where(.mc-dialog, .mc-menu) :where(button, a, input, select, textarea):focus-visible {
+    outline: 3px solid var(--mc-gold);
+    outline-offset: 3px;
+}

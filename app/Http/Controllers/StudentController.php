@@ -17,7 +17,6 @@ use App\Models\Resource;
 use App\Models\EmergencyHotline;
 use App\Models\User;
 use App\Models\Appointment;
-use App\Models\AppointmentStatusHistory;
 use App\Models\PostComment;
 use App\Models\ForumThread;
 use App\Models\ForumActivityLog;
@@ -35,6 +34,8 @@ use App\Services\WellnessResourceSearchService;
 use App\Services\SocialPlatformService;
 use App\Services\DiscussionForumService;
 use App\Services\InternalMemoryAuthClient;
+use App\Services\AuthoritativeEmotionService;
+use App\Services\ChatHistoryService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -132,6 +133,19 @@ class StudentController extends Controller
 
     public function storeEntry(Request $request)
     {
+        // A restored older Journal page may still submit here. Keep its draft
+        // available in Notes without sending it through the MAGI pipeline.
+        if ($request->boolean('journal_origin')) {
+            return redirect()->route('student.journal')
+                ->withInput(['title' => $request->input('entry_title'), 'content' => $request->input('entry_text')])
+                ->withErrors(['content' => 'The Journal is now Notes. Please review your draft and save it here.']);
+        }
+
+        if (! PrivacySetting::getOrCreateForUser(Auth::id())->canUseAI()) {
+            return redirect()->route('student.privacy')
+                ->withErrors(['allow_ai_recommendations' => 'Enable AI Recommendations and save before starting a MAGI chat.']);
+        }
+
         $validated = $request->validate([
             'entry_text' => 'required|string|min:1|max:5000',
             'entry_title' => 'nullable|string|max:120',
@@ -194,8 +208,32 @@ class StudentController extends Controller
             $privacySetting = \App\Models\PrivacySetting::where('user_id', Auth::id())->first();
             $aiPreferenceMode = $privacySetting ? $privacySetting->ai_preference_mode : 'companion';
             
-            // Try to get ML-generated response from unified_ml_api (unified AI system)
-            $aiResponse = $this->getMLResponse($request->entry_text, Auth::id(), $conversationHistory, $aiPreferenceMode);
+            // Keep the structured ML result alongside the reply. The hybrid
+            // service is authoritative for the user-visible emotion; the
+            // preliminary Laravel detector remains a separate safety signal.
+            $mlResult = $this->getMLResult($request->entry_text, Auth::id(), $conversationHistory, $aiPreferenceMode);
+            $aiResponse = is_array($mlResult) && is_string($mlResult['response'] ?? null)
+                ? $mlResult['response']
+                : null;
+
+            if (is_array($mlResult)) {
+                $resolved = app(AuthoritativeEmotionService::class)->resolve($analysis, $mlResult);
+                $analysis = array_merge($analysis, [
+                    'emotion' => $resolved['emotion'],
+                    'confidence' => $resolved['confidence'],
+                    'method' => $resolved['source'],
+                    'emotion_source' => $resolved['source'],
+                    'confidence_type' => $resolved['confidence_type'],
+                    'confidence_is_calibrated' => $resolved['confidence_is_calibrated'],
+                    'uncertain' => $resolved['uncertain'],
+                    'preliminary_emotion' => $resolved['preliminary_emotion'],
+                    'preliminary_confidence' => $resolved['preliminary_confidence'],
+                    // Preserve native GoEmotions and hybrid provenance for
+                    // persistence, Insights, and administrative analytics.
+                    'goemotions' => $mlResult['goemotions'] ?? ($mlResult['analysis']['goemotions'] ?? ($analysis['goemotions'] ?? [])),
+                    'hybrid_emotion' => $mlResult['hybrid_emotion'] ?? ($mlResult['analysis']['hybrid_emotion'] ?? ($analysis['hybrid_emotion'] ?? [])),
+                ]);
+            }
             
             // If ML API fails, fall back to template-based responses
             if (!$aiResponse) {
@@ -215,6 +253,7 @@ class StudentController extends Controller
             ]);
 
             $taxonomyMetadata = app(EmotionTaxonomy::class)->metadata($analysis);
+            $hybridMetadata = app(ChatHistoryService::class)->hybridEmotionMetadata($analysis);
 
             $entry = EmotionalEntry::create(array_merge([
                 'user_id' => Auth::id(),
@@ -228,7 +267,11 @@ class StudentController extends Controller
                 'conversation_context' => $entryContext ?: null,
                 'ai_response' => $aiResponse,
                 'is_anonymous' => $request->boolean('is_anonymous', true),
-            ], $taxonomyMetadata));
+                'emotion_evidence_source' => ($analysis['uncertain'] ?? false) === true
+                    ? 'uncertain'
+                    : 'ai_estimated',
+            ], $taxonomyMetadata, $hybridMetadata));
+            app(ChatHistoryService::class)->copyEntryToPrivateNotesIfConsented($entry);
             
             // Update session
             $session->update(['last_message_at' => now()]);
@@ -282,6 +325,7 @@ class StudentController extends Controller
                             'entry_text' => $entry->entry_text,
                             'detected_emotion' => $entry->detected_emotion,
                             'confidence_score' => $entry->confidence_score,
+                            'evidence_source' => $entry->emotion_evidence_source ?: 'ai_estimated',
                             'ai_response' => $entry->ai_response,
                             'created_at' => $entry->created_at->toISOString(),
                         ],
@@ -354,6 +398,7 @@ class StudentController extends Controller
     public function aiChat($sessionId = null)
     {
         $user = Auth::user();
+        $aiConsentEnabled = \App\Models\PrivacySetting::getOrCreateForUser($user->id)->canUseAI();
         
         // Get or create current session
         if ($sessionId) {
@@ -361,12 +406,12 @@ class StudentController extends Controller
                 ->where('user_id', Auth::id())
                 ->firstOrFail();
         } else {
-            // Get the most recent session or create new one
+            // Existing conversations remain available after AI consent is revoked.
             $currentSession = \App\Models\AIConversationSession::where('user_id', Auth::id())
                 ->latest('last_message_at')
                 ->first();
                 
-            if (!$currentSession) {
+            if (!$currentSession && $aiConsentEnabled) {
                 $currentSession = \App\Models\AIConversationSession::create([
                     'user_id' => Auth::id(),
                     'title' => 'New Conversation',
@@ -376,10 +421,12 @@ class StudentController extends Controller
         }
         
         // Get messages for current session
-        $recentEntries = EmotionalEntry::where('user_id', Auth::id())
-            ->where('session_id', $currentSession->id)
-            ->orderBy('created_at', 'asc')
-            ->get();
+        $recentEntries = $currentSession
+            ? EmotionalEntry::where('user_id', Auth::id())
+                ->where('session_id', $currentSession->id)
+                ->orderBy('created_at', 'asc')
+                ->get()
+            : collect();
         
         // Get recent conversation sessions for sidebar (only sessions with messages, exclude hidden)
         $recentSessions = \App\Models\AIConversationSession::where('user_id', Auth::id())
@@ -391,30 +438,17 @@ class StudentController extends Controller
             ->take(20)
             ->get();
 
-        // Get companion stats
-        $totalConversations = EmotionalEntry::where('user_id', Auth::id())->count();
-        $emotionCounts = EmotionalEntry::where('user_id', Auth::id())
-            ->selectRaw('detected_emotion, COUNT(*) as count')
-            ->groupBy('detected_emotion')
-            ->pluck('count', 'detected_emotion');
-        
-        $primaryEmotion = $emotionCounts->keys()->first() ?? 'neutral';
-        
-        // Calculate streak (consecutive days with entries)
-        $streak = 0;
-        $currentDate = now()->startOfDay();
-        while (EmotionalEntry::where('user_id', Auth::id())
-            ->whereDate('created_at', $currentDate)
-            ->exists()) {
-            $streak++;
-            $currentDate->subDay();
-        }
-
-        return view('student.chat', compact('recentEntries', 'currentSession', 'recentSessions', 'totalConversations', 'primaryEmotion', 'streak', 'emotionCounts'));
+        return response()->view('student.chat', compact('recentEntries', 'currentSession', 'recentSessions', 'aiConsentEnabled'))
+            ->header('Cache-Control', 'private, no-store');
     }
     
     public function newConversation()
     {
+        if (! PrivacySetting::getOrCreateForUser(Auth::id())->canUseAI()) {
+            return redirect()->route('student.privacy')
+                ->withErrors(['allow_ai_recommendations' => 'Enable AI Recommendations and save before starting a MAGI chat.']);
+        }
+
         $session = \App\Models\AIConversationSession::create([
             'user_id' => Auth::id(),
             'title' => 'New Conversation - ' . now()->format('M j, g:i A'),
@@ -430,6 +464,13 @@ class StudentController extends Controller
      */
     public function endConversation(Request $request)
     {
+        if (! PrivacySetting::getOrCreateForUser(Auth::id())->canUseAI()) {
+            return response()->json([
+                'success' => false,
+                'code' => 'AI_CONSENT_REQUIRED',
+            ], 403);
+        }
+
         try {
             $sessionId = $request->input('session_id');
             
@@ -533,10 +574,15 @@ class StudentController extends Controller
     public function counselorChat()
     {
         // Get ONLY counselors with CONFIRMED appointments with this student
-        $counselors = User::where('role', 'counselor')
-            ->whereHas('counselorAppointments', function($query) {
-                $query->where('student_id', Auth::id())
-                      ->where('status', 'confirmed');
+        $counselors = User::whereIn('role', ['counselor', 'admin'])
+            ->where('is_active', true)
+            ->with('profile:id,user_id,last_seen_at')
+            ->where(function ($query) {
+                $query->where('role', 'admin')
+                    ->orWhereHas('counselorAppointments', function ($appointments) {
+                        $appointments->where('student_id', Auth::id())
+                            ->where('status', 'confirmed');
+                    });
             })
             ->get();
         
@@ -561,12 +607,16 @@ class StudentController extends Controller
     {
         $studentId = Auth::id();
 
-        $authorized = User::whereKey($counselorId)->where('role', 'counselor')->exists() && Appointment::where('student_id', $studentId)
+        $counselor = User::whereKey($counselorId)
+            ->whereIn('role', ['counselor', 'admin'])
+            ->where('is_active', true)
+            ->first();
+        $authorized = $counselor && ($counselor->isAdmin() || Appointment::where('student_id', $studentId)
             ->where('counselor_id', $counselorId)
             ->where(function ($query) {
                 $query->whereIn('status', ['confirmed', 'completed', 'cancelled'])
                     ->orWhereNotNull('session_outcome');
-            })->exists();
+            })->exists());
         abort_unless($authorized, 403, 'A counseling appointment is required to access this conversation.');
 
         try {
@@ -647,8 +697,12 @@ class StudentController extends Controller
     public function sendMessage(Request $request)
     {
         $counselorId = (int) $request->input('counselor_id');
-        $canSend = User::whereKey($counselorId)->where('role', 'counselor')->exists()
-            && app(AppointmentLifecycleService::class)->hasMessagingAppointment($counselorId, (int) Auth::id());
+        $counselor = User::whereKey($counselorId)
+            ->whereIn('role', ['counselor', 'admin'])
+            ->where('is_active', true)
+            ->first();
+        $canSend = $counselor && ($counselor->isAdmin()
+            || app(AppointmentLifecycleService::class)->hasMessagingAppointment($counselorId, (int) Auth::id()));
         abort_unless($canSend, 403, 'An unresolved confirmed appointment is required before messaging.');
 
         // DIAGNOSTIC: Log upload details
@@ -955,8 +1009,12 @@ class StudentController extends Controller
     {
         $service = app(PrivacyService::class);
         $settings = $service->getSettings(Auth::id());
-        
-        return view('student.privacy', compact('settings'));
+        $analyticsConsentNeedsReview = [
+            'share_analytics' => $settings->needsConsentRenewal('share_analytics'),
+            'share_emotion_data' => $settings->needsConsentRenewal('share_emotion_data'),
+        ];
+
+        return view('student.privacy', compact('settings', 'analyticsConsentNeedsReview'));
     }
 
     public function updatePrivacy(Request $request)
@@ -971,6 +1029,7 @@ class StudentController extends Controller
             'share_emotion_data' => 'sometimes|boolean',
             'auto_journal_entry' => 'sometimes|boolean',
             'wellness_reminders_enabled' => 'sometimes|boolean',
+            'renew_analytics_consent' => 'sometimes|accepted',
             'data_retention_days' => 'required|integer|min:30|max:730',
             'consent_policy_version' => [
                 'required',
@@ -992,13 +1051,23 @@ class StudentController extends Controller
         foreach ($booleanFields as $field) {
             $validated[$field] = $request->boolean($field);
         }
+        if ($validated['share_emotion_data'] && ! $validated['share_analytics']) {
+            throw ValidationException::withMessages([
+                'share_emotion_data' => 'Share Emotion Analytics also requires Share Analytics.',
+            ]);
+        }
         // Safety alerts are mandatory and cannot be disabled by a general privacy toggle.
         $validated['allow_crisis_alerts'] = true;
 
         $service = app(PrivacyService::class);
         $service->updateSettings(Auth::id(), $validated);
-        
-        return back()->with('success', 'Privacy settings updated!');
+
+        return back()->with(
+            'success',
+            $request->boolean('renew_analytics_consent')
+                ? 'Analytics choices recorded for future interactions.'
+                : 'Privacy settings updated!'
+        );
     }
 
     // Community Support
@@ -1135,8 +1204,6 @@ class StudentController extends Controller
                 'comments_base' => url('/student/post'),
                 'comment_base' => url('/student/comment'),
                 'feed' => route('student.community.data'),
-                'moderation_approve' => url('/admin/community-moderation') . '/{postId}/approve',
-                'moderation_reject' => url('/admin/community-moderation') . '/{postId}/reject',
                 'moderation_pin' => url('/admin/community-moderation') . '/{postId}/pin',
                 'moderation_hide' => url('/admin/community-moderation') . '/{postId}/hide',
                 'moderation_restore' => url('/admin/community-moderation') . '/{postId}/restore',
@@ -1222,8 +1289,8 @@ class StudentController extends Controller
         }
 
         $feedback = $post->is_approved
-            ? 'Your post has been shared with the community.'
-            : 'Your post is under review. You can find it in My Posts.';
+            ? 'Your post is now live in Community Circle.'
+            : 'A private safety check is needed for this post. You can find it in My Posts.';
 
         $anchor = $post->is_approved ? 'community-post-' : 'my-post-';
         if ($request->expectsJson()) {
@@ -1310,11 +1377,12 @@ class StudentController extends Controller
                 isset($validated['resource_id']) ? (int) $validated['resource_id'] : null,
             );
             if ($request->expectsJson()) {
-                return response()->json(['success' => true, 'post_id' => $post->id, 'moderation_status' => $post->moderation_status]);
+                return response()->json(['success' => true, 'post_id' => $post->id, 'moderation_status' => $post->moderation_status, 'is_approved' => (bool) $post->is_approved, 'message' => $post->is_approved ? 'Your visual post is now live in Community Circle.' : 'A private safety check is needed for this post.']);
             }
+            $status = $post->is_approved ? 'published' : 'flagged';
             return redirect()
-                ->to(route('student.community', ['view' => 'mine', 'status' => 'pending']) . '#my-post-' . $post->id)
-                ->with('success', 'Your visual post was updated and returned to moderation.');
+                ->to(route('student.community', ['view' => 'mine', 'status' => $status]) . '#my-post-' . $post->id)
+                ->with('success', $post->is_approved ? 'Your visual post is now live in Community Circle.' : 'A private safety check is needed for this post.');
         }
 
         if ($request->input('post_format') === 'rich') {
@@ -1341,9 +1409,9 @@ class StudentController extends Controller
                 $request->file('image'),
             );
             if ($request->expectsJson()) {
-                return response()->json(['success' => true, 'post_id' => $post->id, 'moderation_status' => $post->moderation_status]);
+                return response()->json(['success' => true, 'post_id' => $post->id, 'moderation_status' => $post->moderation_status, 'is_approved' => (bool) $post->is_approved, 'message' => $post->is_approved ? 'Your post is now live in Community Circle.' : 'A private safety check is needed for this post.']);
             }
-            return back()->with('success', 'Your formatted post was updated and returned to moderation.');
+            return back()->with('success', $post->is_approved ? 'Your post is now live in Community Circle.' : 'A private safety check is needed for this post.');
         }
 
         $validated = $request->validate([
@@ -1354,9 +1422,9 @@ class StudentController extends Controller
         ]);
         $post = app(CommunityService::class)->updateMessage((int) $messageId, (int) Auth::id(), $validated);
         if ($request->expectsJson()) {
-            return response()->json(['success' => true, 'post_id' => $post->id, 'moderation_status' => $post->moderation_status]);
+            return response()->json(['success' => true, 'post_id' => $post->id, 'moderation_status' => $post->moderation_status, 'is_approved' => (bool) $post->is_approved, 'message' => $post->is_approved ? 'Your post is now live in Community Circle.' : 'A private safety check is needed for this post.']);
         }
-        return back()->with('success', 'Your post was updated and returned to moderation.');
+        return back()->with('success', $post->is_approved ? 'Your post is now live in Community Circle.' : 'A private safety check is needed for this post.');
     }
 
     public function deleteCommunityMessage(Request $request, $messageId)
@@ -1611,6 +1679,9 @@ class StudentController extends Controller
             'reader_note' => (string) ($result['reader_note'] ?? 'Open the official source to review the available article content and access terms.'),
             'source_url' => (string) ($result['url'] ?? ''),
             'image' => $thumbnail,
+            'image_alt' => (string) ($result['thumbnail_alt'] ?? ''),
+            'image_attribution' => (string) ($result['thumbnail_attribution'] ?? ''),
+            'image_license_url' => $this->safeWellnessImageLicense($result['thumbnail_license_url'] ?? null),
             'thumbnail_is_permitted' => $thumbnail !== null,
             'video_id' => $this->youtubeVideoId((string) ($result['url'] ?? '')),
             'published_at' => (string) ($result['published_at'] ?? ''),
@@ -1627,8 +1698,39 @@ class StudentController extends Controller
             return null;
         }
         $parts = parse_url($url);
+        if (($parts['scheme'] ?? '') !== 'https'
+            || isset($parts['user'])
+            || isset($parts['pass'])
+            || (isset($parts['port']) && $parts['port'] !== 443)) {
+            return null;
+        }
+
+        $host = strtolower((string) ($parts['host'] ?? ''));
+        if ($host === 'i.ytimg.com') {
+            return $url;
+        }
+
+        return $host === 'cdn.ncbi.nlm.nih.gov'
+            && preg_match('#^/pmc/blobs/[a-f0-9]+/\d+/[a-f0-9]+/[A-Za-z0-9._-]+\.(?:jpe?g|png|webp)$#i', (string) ($parts['path'] ?? '')) === 1
+            ? $url
+            : null;
+    }
+
+    private function safeWellnessImageLicense(mixed $url): ?string
+    {
+        if (!is_string($url) || $url === '') {
+            return null;
+        }
+        $parts = parse_url($url);
+        $licensePaths = [
+            '/licenses/by/3.0/',
+            '/licenses/by/4.0/',
+            '/publicdomain/zero/1.0/',
+        ];
+
         return ($parts['scheme'] ?? '') === 'https'
-            && strtolower((string) ($parts['host'] ?? '')) === 'i.ytimg.com'
+            && strtolower((string) ($parts['host'] ?? '')) === 'creativecommons.org'
+            && in_array((string) ($parts['path'] ?? ''), $licensePaths, true)
             ? $url
             : null;
     }
@@ -1734,29 +1836,33 @@ class StudentController extends Controller
     {
         $validated = $request->validate([
             'counselor_id' => 'required|integer',
-            'category' => 'required|in:academic,anxiety,personal,emotional,other',
+            'category' => 'required|in:academic,anxiety,personal,emotional,relationships,other',
             'description' => 'required|string|min:10|max:1000',
-            'preferred_date' => 'nullable|date|after:today',
+            'preferred_date' => 'nullable|date|after:' . now()->timezone(config('appointments.timezone'))->toDateString(),
         ]);
 
         if (!app(\App\Services\CounselorDirectoryService::class)->isEligibleCounselor((int) $validated['counselor_id'])) {
-            return back()->withErrors(['counselor_id' => 'That counselor is not currently available for requests.']);
+            return back()->withErrors(['counselor_id' => 'That counselor is not currently available for requests.'])->withInput();
         }
 
-        DB::transaction(function () use ($request) {
+        $appointment = DB::transaction(function () use ($validated) {
             $appointment = \App\Models\Appointment::create([
                 'student_id' => Auth::id(),
-                'counselor_id' => $request->counselor_id,
-                'category' => $request->category,
-                'description' => $request->description,
-                'preferred_date' => $request->preferred_date,
-                'appointment_date' => $request->preferred_date ?? now()->addDays(3),
+                'counselor_id' => $validated['counselor_id'],
+                'category' => $validated['category'],
+                'description' => $validated['description'],
+                'reason' => $validated['description'],
+                'preferred_date' => $validated['preferred_date'] ?? null,
+                'appointment_date' => $validated['preferred_date'] ?? now()->addDays(3),
                 'status' => 'pending',
             ]);
             \App\Services\NotificationService::appointmentRequested($appointment);
+
+            return $appointment;
         });
 
-        return back()->with('success', 'Counseling request submitted successfully!');
+        return redirect()->route('student.counseling-requests', ['appointment_id' => $appointment->id])
+            ->with('success', 'Request sent. Your counselor will review it and confirm the schedule.');
     }
 
     // View Counseling Requests
@@ -1776,6 +1882,8 @@ class StudentController extends Controller
                 $appointment->display_status_label = $lifecycle->displayStatusLabel($appointment, $now);
                 $appointment->can_message = $lifecycle->studentCanMessage($appointment, $now);
                 $appointment->can_call = $lifecycle->studentCanCall($appointment, $now);
+                $appointment->can_indicate_readiness = $lifecycle->studentCanIndicateReadiness($appointment, $now);
+                $appointment->can_withdraw_readiness = $lifecycle->studentCanWithdrawReadiness($appointment);
                 $appointment->scheduled_at = $scheduledAt;
                 $appointment->status_note = match ($displayStatus) {
                     'pending' => 'Your request is waiting for counselor approval.',
@@ -1809,21 +1917,28 @@ class StudentController extends Controller
     // View Appointments
     public function appointments()
     {
-        $today = now()->startOfDay();
+        $now = now();
+        $today = $now->copy()->timezone(config('appointments.timezone'))->startOfDay()->utc();
+        $lifecycle = app(AppointmentLifecycleService::class);
 
         $appointments = Appointment::where('student_id', Auth::id())
             ->where('status', 'confirmed')
-            ->whereDate('appointment_date', '>=', $today)
+            ->where('appointment_date', '>=', $today)
             ->with('counselor')
             ->orderBy('appointment_date', 'asc')
             ->paginate(10);
+
+        $appointments->getCollection()->each(function (Appointment $appointment) use ($lifecycle, $now): void {
+            $appointment->can_indicate_readiness = $lifecycle->studentCanIndicateReadiness($appointment, $now);
+            $appointment->can_withdraw_readiness = $lifecycle->studentCanWithdrawReadiness($appointment);
+        });
 
         $historyAppointments = Appointment::where('student_id', Auth::id())
             ->where(function ($query) use ($today) {
                 $query->whereIn('status', ['pending', 'needs_review', 'completed', 'failed', 'cancelled'])
                     ->orWhere(function ($pastConfirmed) use ($today) {
                         $pastConfirmed->where('status', 'confirmed')
-                            ->whereDate('appointment_date', '<', $today);
+                            ->where('appointment_date', '<', $today);
                     });
             })
             ->with('counselor')
@@ -1834,6 +1949,50 @@ class StudentController extends Controller
 
         return view('student.appointments', compact('appointments', 'historyAppointments'));
     }
+
+    public function updateAppointmentReadiness(Request $request, int $id)
+    {
+        $data = $request->validate(['ready' => ['required', 'boolean']]);
+        $shouldBeReady = filter_var($data['ready'], FILTER_VALIDATE_BOOLEAN);
+
+        DB::transaction(function () use ($id, $shouldBeReady): void {
+            $appointment = Appointment::query()
+                ->where('student_id', Auth::id())
+                ->whereKey($id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            abort_unless(
+                $appointment->status === 'confirmed'
+                    && $appointment->session_outcome === null
+                    && $appointment->counselor_id !== null,
+                404
+            );
+
+            $isReady = $appointment->student_ready_at !== null;
+            if ($isReady === $shouldBeReady) {
+                return;
+            }
+
+            if ($shouldBeReady && !app(AppointmentLifecycleService::class)->studentCanIndicateReadiness($appointment)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'ready' => 'Readiness can be shared starting 30 minutes before the appointment and through its scheduled session window.',
+                ]);
+            }
+
+            $appointment->student_ready_at = $shouldBeReady ? now() : null;
+            $appointment->save();
+
+            if ($shouldBeReady) {
+                \App\Services\NotificationService::appointmentStudentReady($appointment->fresh());
+            }
+        });
+
+        return back()->with('success', $shouldBeReady
+            ? 'Your counselor has been notified that you are ready.'
+            : 'Your readiness status has been withdrawn.');
+    }
+
     public function peerSupport()
     {
         return redirect()->route('student.community');
@@ -1844,37 +2003,16 @@ class StudentController extends Controller
         return redirect()->route('student.resources', ['section' => 'support']);
     }
 
-    // Schedule Appointment
+    // Retained for old clients: only a counselor can confirm or change a schedule.
     public function scheduleAppointment(Request $request)
     {
-        $request->validate([
-            'appointment_id' => 'required|exists:appointments,id',
-            'appointment_date' => 'required|date|after:now',
-            'time_slot' => 'required|string',
-        ]);
+        $message = 'Your appointment has not changed. Please contact your counselor to confirm or change its schedule.';
 
-        $appointment = \App\Models\Appointment::findOrFail($request->appointment_id);
-        
-        if ($appointment->student_id !== Auth::id() || !in_array($appointment->status, ['pending', 'confirmed'], true) || $appointment->session_outcome !== null) {
-            return back()->with('error', 'This appointment is not available for scheduling.');
+        if ($request->expectsJson()) {
+            return response()->json(['message' => $message], 409);
         }
 
-        $oldStatus = $appointment->status;
-        $appointment->update([
-            'appointment_date' => $request->appointment_date,
-            'time_slot' => $request->time_slot,
-            'status' => 'confirmed',
-        ]);
-
-        AppointmentStatusHistory::create([
-            'appointment_id' => $appointment->id,
-            'from_status' => $oldStatus,
-            'to_status' => 'confirmed',
-            'changed_by' => Auth::id(),
-            'reason' => 'Student scheduled appointment.',
-        ]);
-
-        return back()->with('success', 'Appointment scheduled successfully!');
+        return redirect()->route('student.counseling-requests')->with('error', $message);
     }
 
     /**
@@ -1999,11 +2137,9 @@ class StudentController extends Controller
     {
         $notification = \App\Models\Notification::where('id', $id)
             ->where('user_id', Auth::id())
-            ->first();
-        
-        if ($notification) {
-            $notification->delete();
-        }
+            ->firstOrFail();
+
+        $notification->delete();
         
         return response()->json(['success' => true]);
     }
@@ -2049,11 +2185,11 @@ class StudentController extends Controller
         $request->validate([
             'category' => 'required|in:academic,anxiety,personal,emotional,crisis,other',
             'reason' => 'required|string|min:10|max:2000',
-            'preferred_date' => 'nullable|date|after:today',
+            'preferred_date' => 'nullable|date|after:' . now()->timezone(config('appointments.timezone'))->toDateString(),
             'time_slot' => 'nullable|string',
         ]);
 
-        DB::transaction(function () use ($request) {
+        $appointment = DB::transaction(function () use ($request) {
             $appointment = \App\Models\Appointment::create([
                 'student_id' => Auth::id(),
                 'counselor_id' => null, // Will be assigned when counselor approves
@@ -2066,10 +2202,12 @@ class StudentController extends Controller
                 'appointment_date' => $request->preferred_date ?? now()->addDays(3), // Default 3 days from now
             ]);
             \App\Services\NotificationService::appointmentRequested($appointment);
+
+            return $appointment;
         });
 
-        return redirect()->route('student.request-appointment')
-            ->with('success', 'Appointment request submitted successfully! A counselor will review and confirm your appointment soon.');
+        return redirect()->route('student.counseling-requests', ['appointment_id' => $appointment->id])
+            ->with('success', 'Request sent. A counselor will review it and confirm the schedule.');
     }
 
     /**
@@ -2173,6 +2311,7 @@ class StudentController extends Controller
     public function insights()
     {
         $user = Auth::user();
+        $taxonomy = app(EmotionTaxonomy::class);
         
         // === OPTIMIZED: Single query with aggregation instead of 365+ loop queries ===
         
@@ -2264,6 +2403,11 @@ class StudentController extends Controller
         $dominantEmotion = $totalEntries > 0
             ? collect($emotionCounts)->sortDesc()->keys()->first()
             : null;
+        $dominantEmotionDefinition = null;
+        if ($dominantEmotion !== null) {
+            $dominantMapped = $taxonomy->map((string) $dominantEmotion);
+            $dominantEmotionDefinition = $taxonomy->definitionFor($dominantMapped['key'] ?? (string) $dominantEmotion);
+        }
 
         // Only mapped emotion labels contribute to this non-clinical indicator.
         // Unknown labels are excluded rather than silently treated as neutral.
@@ -2345,10 +2489,96 @@ class StudentController extends Controller
             ->contains(fn (array $day) => $day['score'] !== null);
         
         // Recent entries
+        $recentEntryUserId = $user->id;
         $recentEntries = EmotionalEntry::where('user_id', $user->id)
+            ->where(function ($query) use ($recentEntryUserId) {
+                $query->whereNull('session_id')
+                    ->orWhereIn('session_id', \App\Models\AIConversationSession::where('user_id', $recentEntryUserId)
+                        ->where(function ($sessionQuery) {
+                        $sessionQuery->where(function ($visibilityQuery) {
+                            $visibilityQuery->whereNull('is_hidden')->orWhere('is_hidden', false);
+                        });
+                        })
+                        ->select('id'));
+            })
             ->orderBy('created_at', 'desc')
             ->take(5)
             ->get();
+
+        // Evidence provenance is reported separately from the recorded AI
+        // label. Legacy rows remain usable through the fallback bucket.
+        $evidenceSourceCounts = collect();
+        if (Schema::hasColumn('emotional_entries', 'emotion_evidence_source')) {
+            $evidenceSourceCounts = EmotionalEntry::where('user_id', $user->id)
+                ->selectRaw("COALESCE(emotion_evidence_source, 'ai_estimated') as evidence_source, COUNT(*) as count")
+                ->groupBy('evidence_source')
+                ->pluck('count', 'evidence_source');
+        }
+
+        $contextualCues = collect();
+        if (app(\App\Services\HybridDemoAuthorization::class)->allows($user->id)
+            && Schema::hasColumn('emotional_entries', 'hybrid_emotion_secondary')) {
+            $registry = collect(config('emotion_taxonomy.emotions', []))
+                ->mapWithKeys(fn ($item) => [$item['key'] => $item['display_name'] ?? $item['label'] ?? str($item['key'])->headline()->value()]);
+            $nativeLabels = config('emotion_taxonomy.goemotions.labels', []);
+            $contextualCues = EmotionalEntry::where('user_id', $user->id)
+                ->whereNotNull('hybrid_emotion_secondary')
+                ->latest()->limit(30)->get(['hybrid_emotion_secondary'])
+                ->flatMap(fn ($entry) => collect($entry->hybrid_emotion_secondary)->filter(
+                    fn ($value) => is_string($value) && str_starts_with($value, 'contextual:')
+                )->map(function ($value) use ($registry, $nativeLabels) {
+                    $label = substr($value, strlen('contextual:'));
+                    if (str_starts_with($label, 'goemotions:')) {
+                        $label = substr($label, strlen('goemotions:'));
+                        return in_array($label, $nativeLabels, true) ? str($label)->headline()->value() : null;
+                    }
+                    return $registry->get($label);
+                }))
+                ->filter()->unique()->take(8)->values();
+        }
+
+        // Hybrid cues are scoped to this student only and remain descriptive.
+        // They are intentionally separate from the primary six-class history.
+        $hybridClassifiedCount = 0;
+        $hybridSignalSummary = collect();
+        if (app(\App\Services\HybridDemoAuthorization::class)->allows($user->id)
+            && Schema::hasColumn('emotional_entries', 'goemotions_status')) {
+            $hasGoCompatibility = Schema::hasColumn('emotional_entries', 'goemotions_language_compatibility');
+            $hybridRows = EmotionalEntry::where('user_id', $user->id)
+                ->where('goemotions_status', 'ok')
+                ->get($hasGoCompatibility ? ['goemotions_labels', 'goemotions_language_compatibility'] : ['goemotions_labels']);
+            $hybridClassifiedCount = $hybridRows->count();
+            $goTaxonomy = config('emotion_taxonomy.goemotions', []);
+            $canonicalMap = is_array($goTaxonomy['canonical_map'] ?? null) ? $goTaxonomy['canonical_map'] : [];
+            $registeredLabels = (array) ($goTaxonomy['labels'] ?? []);
+            $counts = [];
+            foreach ($hybridRows as $row) {
+                foreach (array_unique(array_filter((array) $row->goemotions_labels, 'is_string')) as $label) {
+                    $label = trim($label);
+                    if (! in_array($label, $registeredLabels, true)) {
+                        continue;
+                    }
+                    $compatibility = $row->goemotions_language_compatibility ?? null;
+                    $bucket = $compatibility === 'english' ? 'english' : ($compatibility === 'experimental_non_english' ? 'experimental' : 'unknown');
+                    $counts[$label] ??= ['english' => 0, 'experimental' => 0, 'unknown' => 0];
+                    $counts[$label][$bucket]++;
+                }
+            }
+            $hybridSignalSummary = collect($counts)->map(function (array $countsByLanguage, string $label) use ($canonicalMap, $taxonomy): array {
+                $canonical = $canonicalMap[$label] ?? null;
+                $definition = $canonical ? $taxonomy->definitionFor($canonical) : null;
+                return [
+                    'label' => $label,
+                    'display_name' => $definition['display_name'] ?? ucfirst(str_replace('_', ' ', $label)),
+                    'canonical' => $canonical,
+                    'count' => array_sum($countsByLanguage),
+                    'english_count' => $countsByLanguage['english'],
+                    'experimental_count' => $countsByLanguage['experimental'],
+                    'unknown_count' => $countsByLanguage['unknown'],
+                    'chart_color' => $definition['chart_color'] ?? '#91A098',
+                ];
+            })->sortByDesc('count')->values();
+        }
 
         // Only this student's visible sessions may appear in the history.
         $insightSessions = \App\Models\AIConversationSession::where('user_id', $user->id)
@@ -2370,6 +2600,76 @@ class StudentController extends Controller
             ->where('detected_emotion', '!=', '')
             ->orderBy('created_at')
             ->get(['detected_emotion', 'created_at']);
+
+        $insightsPeriod = in_array((string) request()->query('period'), ['7d', '12w', '12m'], true)
+            ? (string) request()->query('period')
+            : '7d';
+        $nativeLabels = array_values(array_filter(
+            (array) config('emotion_taxonomy.goemotions.labels', []),
+            'is_string'
+        ));
+        $nativePeriodStart = match ($insightsPeriod) {
+            '12w' => now()->startOfWeek()->subWeeks(11),
+            '12m' => now()->startOfMonth()->subMonths(11),
+            default => now()->subDays(6)->startOfDay(),
+        };
+        $nativePeriodRows = EmotionalEntry::where('user_id', $user->id)
+            ->where('created_at', '>=', $nativePeriodStart)
+            ->where('goemotions_status', 'ok')
+            ->get(['detected_emotion', 'goemotions_labels', 'created_at']);
+
+        $nativeTrendCounts = [];
+        $nativeDistribution = collect();
+        $personalActivity = collect();
+        foreach ($nativePeriodRows as $row) {
+            $labels = is_array($row->goemotions_labels)
+                ? $row->goemotions_labels
+                : (json_decode((string) $row->goemotions_labels, true) ?: []);
+            foreach (array_unique(array_filter((array) $labels, 'is_string')) as $label) {
+                if (! in_array($label, $nativeLabels, true)) {
+                    continue;
+                }
+                $nativeDistribution[$label] = ($nativeDistribution[$label] ?? 0) + 1;
+                $bucket = $row->created_at->format('Y-m-d');
+                if ($insightsPeriod === '12w') {
+                    $bucket = $row->created_at->copy()->startOfWeek()->format('Y-m-d');
+                } elseif ($insightsPeriod === '12m') {
+                    $bucket = $row->created_at->copy()->startOfMonth()->format('Y-m-d');
+                }
+                $nativeTrendCounts[$bucket][$label] = ($nativeTrendCounts[$bucket][$label] ?? 0) + 1;
+            }
+        }
+        $nativeDistribution = collect($nativeDistribution)
+            ->map(fn (int $count, string $label) => [
+                'label' => $label,
+                'display_name' => ucfirst(str_replace('_', ' ', $label)),
+                'count' => $count,
+            ])
+            ->sortByDesc('count')
+            ->values();
+
+        $periodBucketCount = $insightsPeriod === '7d' ? 7 : 12;
+        $personalActivity = collect(range($periodBucketCount - 1, 0))->map(function (int $offset) use ($insightsPeriod, $user): array {
+            if ($insightsPeriod === '7d') {
+                $start = now()->subDays($offset)->startOfDay();
+                $end = $start->copy()->endOfDay();
+                $label = $start->format('M j');
+            } elseif ($insightsPeriod === '12w') {
+                $start = now()->startOfWeek()->subWeeks($offset);
+                $end = $start->copy()->endOfWeek();
+                $label = $start->format('M j');
+            } else {
+                $start = now()->startOfMonth()->subMonths($offset);
+                $end = $start->copy()->endOfMonth();
+                $label = $start->format('M Y');
+            }
+            return [
+                'label' => $label,
+                'count' => EmotionalEntry::where('user_id', $user->id)
+                    ->whereBetween('created_at', [$start, $end])
+                    ->count(),
+            ];
+        })->values();
 
         $insightRecommendationState = app(\App\Services\StudentRecommendationAvailability::class)
             ->forStudent($user);
@@ -2412,8 +2712,15 @@ class StudentController extends Controller
         // Mental health monitoring data
         $mentalHealthService = app(\App\Services\MentalHealthMonitoringService::class);
         $mentalStatus = $mentalHealthService->getMentalStatus($user->id);
-        $hasWellbeingEvidence = \App\Models\WellbeingProgress::where('user_id', $user->id)->exists()
-            || \App\Models\UsagePattern::where('student_id', $user->id)->exists();
+        $hasWellbeingEvidence = EmotionalEntry::where('user_id', $user->id)->exists()
+            || \App\Models\UsagePattern::where('student_id', $user->id)->exists()
+            || \App\Models\WellbeingProgress::where('user_id', $user->id)
+                ->where(function ($query) {
+                    $query->where('entries_count', '>', 0)
+                        ->orWhere('counselor_interactions', '>', 0)
+                        ->orWhereNotNull('notes');
+                })
+                ->exists();
         if (!$hasWellbeingEvidence) {
             $mentalStatus = null;
         }
@@ -2436,12 +2743,15 @@ class StudentController extends Controller
             'emotionCounts',
             'todayEmotionCounts',
             'dominantEmotion',
+            'dominantEmotionDefinition',
             'moodScore',
             'avgMood',
             'weeklyActivity',
             'weeklyMoodScores',
             'hasMoodTrendData',
             'recentEntries',
+            'evidenceSourceCounts',
+            'contextualCues',
             'insightSessions',
             'trendObservations',
             'insightRecommendationState',
@@ -2450,7 +2760,14 @@ class StudentController extends Controller
             'moodHistory',
             'mentalStatus',
             'usagePatterns',
-            'upcomingAppointment'
+            'upcomingAppointment',
+            'hybridClassifiedCount',
+            'hybridSignalSummary',
+            'insightsPeriod',
+            'nativeLabels',
+            'nativeTrendCounts',
+            'nativeDistribution',
+            'personalActivity'
         ));
     }
 
@@ -2828,6 +3145,21 @@ class StudentController extends Controller
      */
     private function getMLResponse($message, $userId, $conversationHistory = [], $aiPreferenceMode = 'companion')
     {
+        $result = $this->getMLResult($message, $userId, $conversationHistory, $aiPreferenceMode);
+
+        return is_array($result) && is_string($result['response'] ?? null)
+            ? $result['response']
+            : null;
+    }
+
+    /**
+     * Return the complete authenticated Flask response, not only its text.
+     *
+     * The structured emotion fields must travel with the generated reply so
+     * persistence and the browser use the same authoritative classification.
+     */
+    private function getMLResult($message, $userId, $conversationHistory = [], $aiPreferenceMode = 'companion')
+    {
         try {
             $url = rtrim((string) config('services.mindcare_ml.url'), '/') . '/chat';
             
@@ -2866,14 +3198,12 @@ class StudentController extends Controller
                 $authClient->memoryAuthorizedFor(Auth::id())
             );
 
-            if (!empty($result['response'])) {
-                return $result['response'];
-            }
+            return is_array($result) ? $result : null;
         } catch (\Exception $e) {
             \Log::warning('ML API unavailable: ' . $e->getMessage());
         }
 
-        // Return null to trigger fallback
+        // Return null to trigger the existing safe response fallback.
         return null;
     }
 

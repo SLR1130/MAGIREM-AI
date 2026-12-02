@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit bootstrap="../../vendor/autoload.php" colors="false">
+    <testsuites><testsuite name="Disposable MySQL privacy and analytics">
+        <file>../../tests/Feature/GoEmotionsHybridPersistenceTest.php</file>
+        <file>../../tests/Feature/AdminEmotionAnalyticsTest.php</file>
+        <file>../../tests/Feature/CounselorPrivacyBoundaryTest.php</file>
+        <file>../../tests/Feature/PrivacyConsentTest.php</file>
+        <file>../../tests/Feature/StudentInsightsDataAccuracyTest.php</file>
+        <file>../../tests/Feature/SensitiveResponseCachingTest.php</file>
+    </testsuite></testsuites>
+    <php>
+        <env name="APP_ENV" value="testing" force="true"/>
+        <env name="DB_CONNECTION" value="mysql" force="true"/>
+        <env name="DB_HOST" value="magirem-phase6a-mysql" force="true"/>
+        <env name="DB_DATABASE" value="magirem_phase6a" force="true"/>
+        <env name="DB_USERNAME" value="phase6a" force="true"/>
+        <env name="DB_PASSWORD" value="phase6a-synthetic-only" force="true"/>
+        <env name="DB_URL" value="" force="true"/>
+        <env name="CACHE_STORE" value="array" force="true"/>
+        <env name="SESSION_DRIVER" value="array" force="true"/>
+        <env name="QUEUE_CONNECTION" value="sync" force="true"/>
+        <env name="MAIL_MAILER" value="array" force="true"/>
+        <env name="BCRYPT_ROUNDS" value="4"/>
+    </php>
+</phpunit>

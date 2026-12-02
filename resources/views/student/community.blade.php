@@ -50,8 +50,8 @@
 @media(max-width:730px){.composer-card{width:calc(100vw - 20px);max-height:calc(100dvh - 20px);padding:21px 17px;border-radius:18px}.reply-preview{padding:9px}.reaction-menu{position:fixed;left:16px;right:16px;bottom:12px;min-width:0}}
 @media(prefers-reduced-motion:reduce){.composer-card[open]{animation:none}}
 /* Simple social composer and approved private media. */
-.simple-post-dialog{padding:0}.simple-post-dialog[open]{display:block}.simple-post-dialog form{margin:0}.post-editor-header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:20px 24px 16px;border-bottom:1px solid #edf2ed}.post-editor-identity{display:flex;align-items:center;gap:11px;min-width:0}.post-editor-identity strong{display:block;color:var(--forest);font-size:13px}.post-editor-identity span{display:block;margin-top:3px;color:var(--muted);font-size:10px;line-height:1.4}.simple-post-message{display:block;width:100%;min-height:190px;padding:22px 24px;border:0;background:#fff;color:var(--text);font:inherit;font-size:15px;line-height:1.65;resize:vertical;outline:none}.simple-post-message::placeholder{color:#9bad9f}.post-photo-preview{position:relative;margin:0 24px 16px;border:1px solid var(--line);border-radius:14px;background:var(--ivory);overflow:hidden}.post-photo-preview[hidden]{display:none}.post-photo-preview img{display:block;width:100%;max-height:290px;object-fit:contain;background:#f1f7f2}.remove-photo{position:absolute;right:10px;top:10px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--forest);font:inherit;font-size:10px;font-weight:800;cursor:pointer}.community-post-error{min-height:18px;padding:0 24px;color:#a74343;font-size:10px}.post-editor-actions{display:flex;align-items:center;gap:10px;padding:15px 24px 19px;border-top:1px solid #edf2ed}.photo-picker{display:inline-flex;align-items:center;gap:6px;padding:9px 11px;border:1px solid rgba(35,107,85,.12);border-radius:9px;background:var(--mint);color:var(--emerald);font:inherit;font-size:10px;font-weight:800;cursor:pointer}.photo-picker:hover{background:var(--mint-2)}.anonymous-toggle{display:inline-flex;align-items:center;gap:7px;margin-left:auto;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--muted);font-size:10px;font-weight:750;cursor:pointer}.anonymous-toggle input{accent-color:var(--emerald)}.message-media{display:block;width:100%;max-height:430px;object-fit:cover;border-radius:12px;background:#edf5ef;margin:0 0 15px}.reaction-direct{min-width:82px}.reaction-direct[aria-pressed="true"],.reaction-direct.active{background:var(--mint);border-color:rgba(35,107,85,.24);color:var(--forest)}.reaction-heart[aria-pressed="true"],.reaction-heart.active{background:#fff0f2;border-color:#f1cbd1;color:#b84f63}.reaction-count{font-variant-numeric:tabular-nums;color:currentColor;font-size:9px;font-weight:850}.reaction-option{display:flex;align-items:center;justify-content:space-between;gap:10px}.reaction-option[data-reaction="like"],.reaction-option[data-reaction="heart"]{display:none}
-@media(max-width:730px){.post-editor-header{padding:17px 17px 14px}.simple-post-message{min-height:170px;padding:18px 17px;font-size:14px}.post-photo-preview{margin:0 17px 14px}.community-post-error{padding:0 17px}.post-editor-actions{align-items:stretch;flex-wrap:wrap;padding:13px 17px 17px}.anonymous-toggle{margin-left:0}.post-editor-actions .btn-submit{margin-left:auto}.message-media{max-height:290px;border-radius:10px}.reaction-direct{min-width:0;flex:1}}
+.simple-post-dialog{padding:0}.simple-post-dialog[open]{display:block}.simple-post-dialog form{margin:0}.post-editor-header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:20px 24px 16px;border-bottom:1px solid #edf2ed}.post-editor-identity{display:flex;align-items:center;gap:11px;min-width:0}.post-editor-identity strong{display:block;color:var(--forest);font-size:13px}.post-editor-identity span{display:block;margin-top:3px;color:var(--muted);font-size:10px;line-height:1.4}.post-editor-header-actions{display:flex;flex:0 0 auto;align-items:center;gap:8px}.post-editor-submit-top{min-height:38px;padding:0 15px;border:1px solid var(--forest)!important;border-radius:10px!important;background:var(--forest)!important;color:#fff!important;font:inherit!important;font-size:12px!important;font-weight:850!important;cursor:pointer;box-shadow:0 7px 18px rgba(16,63,50,.18)}.post-editor-submit-top:hover{background:var(--forest-2)!important;border-color:var(--forest-2)!important}.post-editor-submit-top:disabled{opacity:.7;cursor:wait}.post-editor-submit-top:focus-visible{outline:3px solid rgba(244,200,78,.75);outline-offset:3px}.simple-post-message{display:block;width:100%;min-height:190px;padding:22px 24px;border:0;background:#fff;color:var(--text);font:inherit;font-size:15px;line-height:1.65;resize:vertical;outline:none}.simple-post-message::placeholder{color:#9bad9f}.post-photo-preview{position:relative;margin:0 24px 16px;border:1px solid var(--line);border-radius:14px;background:var(--ivory);overflow:hidden}.post-photo-preview[hidden]{display:none}.post-photo-preview img{display:block;width:100%;max-height:290px;object-fit:contain;background:#f1f7f2}.remove-photo{position:absolute;right:10px;top:10px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--forest);font:inherit;font-size:10px;font-weight:800;cursor:pointer}.community-post-error{min-height:18px;padding:0 24px;color:#a74343;font-size:10px}.post-editor-actions{display:flex;align-items:center;gap:10px;padding:15px 24px 19px;border-top:1px solid #edf2ed}.photo-picker{display:inline-flex;align-items:center;gap:6px;padding:9px 11px;border:1px solid rgba(35,107,85,.12);border-radius:9px;background:var(--mint);color:var(--emerald);font:inherit;font-size:10px;font-weight:800;cursor:pointer}.photo-picker:hover{background:var(--mint-2)}.anonymous-toggle{display:inline-flex;align-items:center;gap:7px;margin-left:auto;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--muted);font-size:10px;font-weight:750;cursor:pointer}.anonymous-toggle input{accent-color:var(--emerald)}.message-media{display:block;width:100%;max-height:430px;object-fit:cover;border-radius:12px;background:#edf5ef;margin:0 0 15px}.reaction-direct{min-width:82px}.reaction-direct[aria-pressed="true"],.reaction-direct.active{background:var(--mint);border-color:rgba(35,107,85,.24);color:var(--forest)}.reaction-heart[aria-pressed="true"],.reaction-heart.active{background:#fff0f2;border-color:#f1cbd1;color:#b84f63}.reaction-count{font-variant-numeric:tabular-nums;color:currentColor;font-size:9px;font-weight:850}.reaction-option{display:flex;align-items:center;justify-content:space-between;gap:10px}.reaction-option[data-reaction="like"],.reaction-option[data-reaction="heart"]{display:none}
+@media(max-width:730px){.post-editor-header{padding:17px 17px 14px}.post-editor-submit-top{min-height:36px;padding:0 12px;font-size:11px}.simple-post-message{min-height:170px;padding:18px 17px;font-size:14px}.post-photo-preview{margin:0 17px 14px}.community-post-error{padding:0 17px}.post-editor-actions{align-items:stretch;flex-wrap:wrap;padding:13px 17px 17px}.anonymous-toggle{margin-left:0}.post-editor-actions .btn-submit{margin-left:auto}.message-media{max-height:290px;border-radius:10px}.reaction-direct{min-width:0;flex:1}}
 @media(prefers-reduced-motion:reduce){.message-media{transition:none}}
 .my-posts-panel{margin:18px 0 22px;padding:18px 20px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(140deg,#f7fbf7,#fff);box-shadow:0 8px 22px rgba(16,63,50,.045)}.my-posts-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:13px}.my-posts-heading h2{margin:4px 0 0;color:var(--forest);font-size:17px;letter-spacing:-.3px}.my-posts-heading p{margin:4px 0 0;color:var(--muted);font-size:10px;line-height:1.5}.my-posts-count{min-width:30px;height:30px;display:grid;place-items:center;border-radius:10px;background:var(--mint);color:var(--forest);font-size:11px;font-weight:850}.my-post-list{display:grid;gap:9px}.my-post-item{padding:12px 13px;border:1px solid rgba(16,63,50,.09);border-radius:12px;background:#fff}.my-post-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#8a9b92;font-size:8.5px}.my-post-status{display:inline-flex;align-items:center;min-height:23px;padding:0 8px;border-radius:999px;font-size:8px;font-weight:850}.my-post-status.status-published{background:#e8f5ed;color:#1f6a4e}.my-post-status.status-pending,.my-post-status.status-flagged{background:#fff6df;color:#80621c}.my-post-status.status-rejected{background:#fbeeee;color:#9a4c4c}.my-post-title{margin:8px 0 3px;color:var(--forest);font-size:12px;font-weight:820}.my-post-excerpt{margin:0;color:#61776b;font-size:10px;line-height:1.55;white-space:pre-wrap}.my-post-media{display:block;max-width:180px;max-height:110px;margin-top:9px;border-radius:9px;object-fit:cover}.my-post-private{margin:8px 0 0;color:#8a6f36;font-size:9px;line-height:1.45}.my-post-pagination{margin-top:11px}.my-posts-panel .pagination{margin-top:11px;justify-content:flex-end}
 .visual-studio-shell{display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:14px;padding:0 24px 16px;background:#fbfdfb}.visual-preview{position:relative;aspect-ratio:1/1;overflow:hidden;border-radius:15px;background:#e9f3eb;box-shadow:inset 0 0 0 1px rgba(16,63,50,.12);isolation:isolate}.visual-preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.visual-preview::after{content:"";position:absolute;inset:0;background:linear-gradient(145deg,rgba(10,35,25,.03),rgba(10,35,25,.2));pointer-events:none;z-index:1}.visual-preview.visual-bg-ivory{background:#f7f0df}.visual-preview.visual-bg-forest{background:#153f32}.visual-preview.visual-bg-night{background:#0f1720}.visual-preview.visual-bg-sunrise{background:#d9a96b}.visual-preview-text{position:absolute;z-index:2;left:var(--visual-x,50%);top:var(--visual-y,52%);width:max-content;max-width:82%;max-height:none;overflow:visible;transform:translate(-50%,-50%);padding:4px 7px;color:var(--visual-color,#fff);font-size:clamp(20px,4vw,45px);font-weight:700;line-height:1.18;letter-spacing:-.025em;text-align:var(--visual-align,center);text-shadow:0 3px 9px rgba(0,0,0,.34);outline:0;cursor:grab;white-space:pre-wrap;overflow-wrap:anywhere}.visual-preview-text:focus{cursor:text;box-shadow:0 0 0 2px rgba(244,200,78,.8);border-radius:6px}.visual-preview-text:active{cursor:grabbing}.visual-tools{display:grid;align-content:start;gap:11px;padding:12px;border:1px solid #e4ece5;border-radius:13px;background:#fff}.visual-tool-group{display:grid;gap:6px}.visual-tool-label{display:flex;align-items:center;justify-content:space-between;color:#5c7568;font-size:9px;font-weight:850;text-transform:uppercase;letter-spacing:.06em}.visual-tool-label output{color:var(--forest);font-variant-numeric:tabular-nums}.visual-backgrounds,.visual-colors,.visual-aligns{display:flex;gap:6px;flex-wrap:wrap}.visual-choice{width:25px;height:25px;padding:0;border:2px solid transparent;border-radius:8px;cursor:pointer;box-shadow:0 0 0 1px rgba(16,63,50,.12)}.visual-choice.is-selected{border-color:var(--gold);box-shadow:0 0 0 2px rgba(244,200,78,.28)}.visual-choice[data-visual-background="mint"]{background:#e9f3eb}.visual-choice[data-visual-background="ivory"]{background:#f7f0df}.visual-choice[data-visual-background="forest"]{background:#153f32}.visual-choice[data-visual-background="night"]{background:#0f1720}.visual-choice[data-visual-background="sunrise"]{background:#d9a96b}.visual-choice[data-visual-color="#ffffff"]{background:#fff}.visual-choice[data-visual-color="#153f32"]{background:#153f32}.visual-choice[data-visual-color="#f4c84e"]{background:#f4c84e}.visual-choice[data-visual-color="#f08a86"]{background:#f08a86}.visual-choice[data-visual-align]{width:30px;color:var(--forest);background:#f5f9f5;font-size:12px}.visual-choice[data-visual-align="left"]{text-align:left}.visual-choice[data-visual-align="center"]{text-align:center}.visual-choice[data-visual-align="right"]{text-align:right}.visual-photo-note,.visual-review-note{margin:0;color:#81958a;font-size:9px;line-height:1.45}.visual-review-note{padding:9px 24px 15px;background:#fbfdfb;border-top:1px solid #edf2ed}.post-mode-tabs{display:flex;gap:6px;padding:15px 24px 0;border-bottom:1px solid #edf2ed}.post-mode-tab{padding:8px 11px;border:1px solid transparent;border-radius:9px 9px 0 0;background:transparent;color:#71847a;font:inherit;font-size:10px;font-weight:800;cursor:pointer}.post-mode-tab.is-active{border-color:#dfeae1;border-bottom-color:#fff;background:#fff;color:var(--forest)}.post-mode-panel[hidden]{display:none}.visual-edit-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}.my-post-edit{border:1px solid rgba(35,107,85,.18);border-radius:8px;background:#f6fbf7;color:var(--emerald);padding:6px 9px;font:inherit;font-size:9px;font-weight:800;cursor:pointer}.my-post-edit:hover{background:var(--mint)}.visual-post-transcript{margin:8px 0 12px;color:#71847a;font-size:10px;font-style:italic;line-height:1.45}.visual-post-badge{background:#eef4ff;color:#47678c;border-color:#d7e2f4}
@@ -193,33 +193,90 @@
 </style>
 
 @vite('resources/js/community-react.tsx')
+<link rel="stylesheet" href="{{ asset('css/community-comment-composer.css') }}?v={{ filemtime(public_path('css/community-comment-composer.css')) }}">
+<link rel="stylesheet" href="{{ asset('css/community-portal-theme.css') }}?v=1">
+<style>
+    /* The authenticated application layout already owns the global navigation. */
+    #community-legacy-fallback .community-container { width: min(100% - 32px, 980px); max-width: 980px; margin-inline: auto; padding: 18px 0 72px; overflow: visible; }
+    #community-legacy-fallback .community-layout { display: block; margin: 0; }
+    #community-legacy-fallback .community-local-rail { display: none; }
+    #community-legacy-fallback .community-feed { min-width: 0; overflow: visible; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+    #community-legacy-fallback .community-stream-header { padding: 4px 0 0; border: 0; background: transparent; }
+    #community-legacy-fallback .community-stream-title { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    #community-legacy-fallback .community-stream-header h1 { font-size: clamp(25px, 3vw, 32px); }
+    #community-legacy-fallback .community-stream-header p { font-size: 13px; line-height: 1.5; }
+    #community-legacy-fallback .community-view-tabs { gap: clamp(18px, 4vw, 38px); margin-top: 18px; overflow-x: auto; }
+    #community-legacy-fallback .community-view-tabs a { min-height: 42px; font-size: 12px; white-space: nowrap; }
+    #community-legacy-fallback .community-view-tabs a.active::after { background: #187453; }
+    #community-legacy-fallback .community-side { position: static; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; margin-top: 20px; }
+    #community-legacy-fallback .community-side .side-card { padding: 12px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; box-shadow: none; }
+    #community-legacy-fallback .community-side .prompt-card { grid-column: 1 / -1; }
+    #community-legacy-fallback .community-side .side-card h3 { font-size: 14px; }
+    #community-legacy-fallback .community-side .side-card p,
+    #community-legacy-fallback .community-side .space-row { font-size: 12px; }
+    @media (max-width: 600px) {
+        #community-legacy-fallback .community-container { width: min(100% - 24px, 980px); padding-top: 12px; }
+        #community-legacy-fallback .community-stream-title { align-items: flex-start; flex-wrap: wrap; }
+        #community-legacy-fallback .community-view-tabs { gap: 20px; }
+        #community-legacy-fallback .community-side { grid-template-columns: minmax(0, 1fr); }
+        #community-legacy-fallback .community-side .prompt-card { grid-column: auto; }
+    }
+</style>
 
 {{--
     The React interface mounts only after its authenticated data request succeeds.
     This retained Blade implementation is an intentional, server-rendered fallback
     for users with JavaScript disabled or a failed asset/data load.
 --}}
-<div id="community-react-root" data-feed-url="{{ route('student.community.data', auth()->user()?->role === 'admin' ? ['moderation' => $moderationView ?? 'all'] : []) }}" aria-live="polite"></div>
+@php
+    $communityInitialFilters = [
+        'view' => $communityView,
+        'category' => $category,
+        'sort' => $sortBy,
+        'q' => $search ?: null,
+        'campus' => $campusFilter,
+        'status' => $myPostStatus,
+    ];
+    if (auth()->user()?->role === 'admin' && $communityEligible) {
+        $communityInitialFilters['moderation'] = request('tab') === 'moderation'
+            ? ($moderationView ?? 'all')
+            : 'published';
+    }
+    $communityInitialFilters = array_filter($communityInitialFilters, fn ($value) => $value !== null);
+@endphp
+<script>
+    (() => {
+        const html = document.documentElement;
+        const fallback = () => html.classList.remove('community-react-loading');
+        html.classList.add('community-react-loading');
+
+        document.addEventListener('error', event => {
+            const target = event.target;
+            if (target instanceof HTMLScriptElement && target.src.includes('/build/assets/community-react-')) fallback();
+        }, true);
+        window.addEventListener('error', event => {
+            if (event.filename?.includes('/build/assets/community-react-')) fallback();
+        });
+        window.setTimeout(() => {
+            if (!document.body.classList.contains('community-react-ready')) fallback();
+        }, 15000);
+    })();
+</script>
+<div id="community-react-root" data-feed-url="{{ route('student.community.data', $communityInitialFilters) }}" aria-live="polite">
+    <div class="mc-react"><div class="mc-card mc-loading" role="status" aria-busy="true">Loading Community Circle…</div></div>
+</div>
 <div id="community-legacy-fallback">
 <div class="community-container {{ $communityView === 'feed' && $messages->count() === 0 ? 'is-empty-feed' : '' }}">
     <div class="community-layout">
-        <aside class="community-local-rail" aria-label="Community navigation">
-            <div class="community-local-brand"><span class="community-local-mark" aria-hidden="true"><x-community-category-icon name="sparkles"/></span><div><strong>Circle</strong><small>MinSU student community</small></div></div>
-            <div class="community-rail-label">Your space</div>
-            <a class="community-rail-link {{ $communityView === 'feed' ? 'active' : '' }}" href="{{ route('student.community', ['view' => 'feed', 'category' => 'all', 'sort' => $sortBy, 'q' => $search]) }}"><x-community-category-icon name="house"/><span>Community Feed</span></a>
-            <a class="community-rail-link {{ $communityView === 'mine' ? 'active' : '' }}" href="{{ route('student.community', ['view' => 'mine', 'status' => $myPostStatus]) }}"><x-community-category-icon name="pencil"/><span>My Posts</span></a>
-            <a class="community-rail-link" href="{{ route('student.community', ['view' => 'feed']) }}#community-topics"><x-community-category-icon name="circle-help"/><span>Topics</span></a>
-            <div class="community-rail-label" style="margin-top:22px">Community care</div>
-            <a class="community-rail-link" href="#community-guidelines"><x-community-category-icon name="shield-check"/><span>Guidelines</span></a>
-            <a class="community-rail-create" href="{{ route('student.community', ['view' => 'feed']) }}#community-composer">Create Post</a>
-            <div class="community-rail-note"><strong>A space to feel heard.</strong>Share at your own pace. Anonymous posts remain private from other students.</div>
-        </aside>
-        <main class="community-feed" aria-label="Community discussions">
+        <section class="community-feed" aria-label="Community discussions">
             <header class="community-stream-header">
-            <div><h1>Community Circle</h1><p>One shared space for students and authorized MinSU staff. Everyday text posts appear right away; only posts needing a specific safety or media review are held.</p></div>
+            <div class="community-stream-title"><div><h1>Community Circle</h1><p>One shared space for students and authorized MinSU staff. Posts appear right away; harmful content can be reported and removed.</p></div>@if($communityCanInteract)<a class="community-rail-create" data-composer-open href="#community-composer">Create post</a>@endif</div>
                 <nav class="community-view-tabs" aria-label="Community views">
-                    <a href="{{ route('student.community', ['view' => 'feed']) }}" class="{{ $communityView === 'feed' ? 'active' : '' }}">All posts</a>
+                    <a href="{{ route('student.community', ['view' => 'feed', 'tab' => 'feed']) }}" class="{{ $communityView === 'feed' && request('tab') !== 'moderation' ? 'active' : '' }}">Community Feed</a>
                     <a href="{{ route('student.community', ['view' => 'mine', 'status' => $myPostStatus]) }}" class="{{ $communityView === 'mine' ? 'active' : '' }}">My posts</a>
+                    @if(auth()->user()?->role === 'admin' && $communityEligible)
+                        <a href="{{ route('student.community', ['view' => 'feed', 'tab' => 'moderation', 'moderation' => $moderationView ?? 'all']) }}" class="{{ request('tab') === 'moderation' ? 'active' : '' }}">Moderation</a>
+                    @endif
                 </nav>
             </header>
     @if(session('success'))
@@ -236,7 +293,7 @@
 
     <dialog @if($communityView === 'feed') open @endif data-inline-composer="{{ $communityView === 'feed' ? 'true' : 'false' }}" class="composer-card simple-post-dialog" id="community-composer" aria-labelledby="community-composer-title" aria-describedby="community-composer-description">
         @if($communityCanInteract)
-        <form action="{{ route('student.community.post') }}" method="POST" enctype="multipart/form-data" data-create-action="{{ route('student.community.post') }}" data-community-post-form data-account-role="{{ auth()->user()->role }}" data-role-label="{{ $communityRoleLabel }}">
+        <form id="community-post-form" action="{{ route('student.community.post') }}" method="POST" enctype="multipart/form-data" data-create-action="{{ route('student.community.post') }}" data-community-post-form data-account-role="{{ auth()->user()->role }}" data-role-label="{{ $communityRoleLabel }}">
             @csrf
             <div class="post-sharing-options">
                 <label class="community-option-label" for="community-post-category">Topic</label>
@@ -265,7 +322,10 @@
                     <div class="small-avatar" data-display-initial="{{ strtoupper(substr(optional(auth()->user())->name ?? 'S', 0, 1)) }}" aria-hidden="true">{{ strtoupper(substr(optional(auth()->user())->name ?? 'S', 0, 1)) }}</div>
                     <div><strong id="community-composer-title" data-posting-as data-display-name="{{ optional(auth()->user())->name ?? 'Community member' }}">{{ $communityIsStudent && old('is_anonymous', false) ? 'Anonymous Student' : (optional(auth()->user())->name ?? 'Community member') }}</strong><span id="community-composer-description">{{ $communityIsStudent ? 'Your post is public by default. You can explicitly choose to post anonymously.' : $communityRoleLabel.' identity is shown on every official staff post.' }}</span></div>
                 </div>
-                <button type="button" class="composer-close" data-composer-close aria-label="Close composer">&times;</button>
+                <div class="post-editor-header-actions">
+                    <button type="submit" form="community-post-form" class="post-editor-submit-top">Post</button>
+                    <button type="button" class="composer-close" data-composer-close aria-label="Close composer">&times;</button>
+                </div>
             </div>
             <div class="post-mode-tabs" role="tablist" aria-label="Post type">
                 <button type="button" class="post-mode-tab is-active" data-post-mode="text" role="tab" aria-selected="true">Text post</button>
@@ -320,7 +380,7 @@
                         <p class="visual-photo-note">Drag the text on the canvas. Arrow keys nudge it; Shift moves farther.</p>
                     </div>
                 </div>
-                <p class="visual-review-note">Visual posts are rendered on the server and held for moderator review before other students can see them.</p>
+                <p class="visual-review-note">Your visual post appears in Community Circle as soon as you share it. Keep personal and payment details private.</p>
             </div>
             <div class="community-post-error" id="community-post-error" role="alert" aria-live="polite">@if($errors->has('message') || $errors->has('image') || $errors->has('visual_text') || $errors->has('visual_layout') || $errors->has('resource_id')){{ $errors->first('message') ?: ($errors->first('image') ?: ($errors->first('visual_text') ?: ($errors->first('visual_layout') ?: $errors->first('resource_id')))) }}@endif</div>
             <div class="post-editor-actions">
@@ -435,11 +495,11 @@
             @else
                 <section class="my-posts-panel" aria-labelledby="my-posts-heading">
                     <div class="my-posts-heading">
-                        <div><span class="card-eyebrow">MY POSTS</span><h2 id="my-posts-heading">Your Community posts</h2><p>Published and private review statuses are visible only to you.</p></div>
+                        <div><span class="card-eyebrow">MY POSTS</span><h2 id="my-posts-heading">Your Community posts</h2><p>Your posts go live immediately. Any private safety check or removal is shown here.</p></div>
                         <span class="my-posts-count" aria-label="{{ $myMessages->total() }} posts">{{ $myMessages->total() }}</span>
                     </div>
                     <nav class="my-post-filters" aria-label="Filter your posts by status">
-                        @foreach(['all' => 'All', 'published' => 'Published', 'pending' => 'In Review', 'flagged' => 'Flagged / Removed'] as $statusKey => $statusLabel)
+                        @foreach(['all' => 'All', 'published' => 'Published', 'flagged' => 'Safety check / Removed'] as $statusKey => $statusLabel)
                             <a href="{{ route('student.community', ['view' => 'mine', 'status' => $statusKey]) }}" class="my-post-filter {{ $myPostStatus === $statusKey ? 'active' : '' }}">{{ $statusLabel }}</a>
                         @endforeach
                     </nav>
@@ -447,7 +507,7 @@
                         @forelse($myMessages as $myPost)
                             @php
                                 $myStatus = $myPost->is_approved ? 'published' : (($myPost->moderation_status === 'rejected') ? 'rejected' : (($myPost->moderation_status === 'flagged') ? 'flagged' : 'pending'));
-                                $myStatusLabel = ['published' => 'Published', 'pending' => 'In review', 'flagged' => 'Safety review', 'rejected' => 'Rejected or removed'][$myStatus];
+                                $myStatusLabel = ['published' => 'Published', 'pending' => 'Safety check', 'flagged' => 'Private safety check', 'rejected' => 'Removed from Circle'][$myStatus];
                                 $editPayload = base64_encode(json_encode([
                                     'id' => (int) $myPost->id,
                                     'text' => (string) ($myPost->visual_text ?? $myPost->message),
@@ -462,18 +522,18 @@
                                 @if($myPost->title)<h3 class="my-post-title">{{ $myPost->title }}</h3>@endif
                                 @if(trim((string) $myPost->message) !== '')<p class="my-post-excerpt {{ $myPost->post_format === 'visual' ? 'sr-only' : '' }}" aria-label="{{ $myPost->post_format === 'visual' ? 'Text in this visual post' : 'Post text' }}">{{ $myPost->message }}</p>@endif
                                 @if($myPost->visual_media_path || $myPost->image_path)<img class="my-post-media {{ $myPost->post_format === 'visual' ? 'visual-media' : 'photo-media' }}" src="{{ route('student.community.image', $myPost->id) }}" alt="Your shared photo" loading="lazy">@endif
-                                @if(in_array($myStatus, ['pending', 'flagged'], true))<p class="my-post-private">Only you and authorized moderators can see this post until review.</p>@elseif($myStatus === 'rejected')<p class="my-post-private">This post is not visible in the Community feed.</p>@endif
+                                @if(in_array($myStatus, ['pending', 'flagged'], true))<p class="my-post-private">This post is private while a safety concern is checked. Routine posts do not wait for approval.</p>@elseif($myStatus === 'rejected')<p class="my-post-private">This post has been removed from the Community feed.</p>@endif
                             </article>
                         @empty
-                            <div class="my-posts-empty"><strong>No posts in this view.</strong><span>Your posts will appear here with their current moderation status.</span></div>
+                            <div class="my-posts-empty"><strong>No posts in this view.</strong><span>Your shared posts and any account actions will appear here.</span></div>
                         @endforelse
                     </div>
                     @if($myMessages->hasPages())<div class="my-post-pagination">{{ $myMessages->links() }}</div>@endif
                 </section>
             @endif
-        </main>
+        </section>
 
-        <aside class="community-side">
+        <footer class="community-side" aria-label="Community discovery and guidance">
             <form class="community-search" method="GET" action="{{ route('student.community') }}" role="search">
                 <span aria-hidden="true">&#8981;</span>
                 <label class="sr-only" for="community-search-input">Search discussions</label>
@@ -501,7 +561,7 @@
                 @foreach($categories as $cat)<a class="space-row" href="{{ route('student.community', ['category' => $cat, 'sort' => $sortBy, 'q' => $search, 'campus' => $campusFilter]) }}"><span class="space-icon"><x-community-category-icon :name="config('community.categories.'.$cat.'.icon', 'sparkles')"/></span><span>{{ config('community.categories.'.$cat.'.label', ucfirst(str_replace('-', ' ', $cat))) }}</span><span class="chev" aria-hidden="true">-&gt;</span></a>@endforeach
             </section>
             <section class="side-card care-card"><div class="care-title"><x-community-category-icon name="shield-check"/> Respect is part of the space</div><p>Posts are visible to eligible Community members. Anonymous posting hides your name publicly, but not from authorized moderation.</p><a href="#community-guidelines">Community guidelines -&gt;</a><ul class="guideline-list" id="community-guidelines"><li>Share experiences, not medical advice.</li><li>Protect your privacy and others' privacy.</li><li>Report harassment or unsafe content.</li></ul><a class="community-resource-link" href="{{ route('student.resources') }}">Explore wellness resources &rarr;</a></section>
-        </aside>
+        </footer>
     </div>
 </div>
 </div>

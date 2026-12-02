@@ -104,7 +104,6 @@ if base_api._memory_manager is not None:
 app = base_api.app
 
 
-@app.before_request
 def enforce_internal_memory_boundary():
     operation = {
         "/chat": "memory.chat",
@@ -125,6 +124,16 @@ def enforce_internal_memory_boundary():
     except InternalAuthError as exc:
         return jsonify({"success": False, "error": "internal_authorization_failed", "code": exc.code}), exc.status
     return None
+
+
+# ``phase4a_secure_api`` is a testable wrapper around the already-imported
+# unified Flask app.  Some legacy tests exercise the base app before importing
+# this module; Flask normally rejects decorators after the first request.  Add
+# the boundary through the documented callback registry once, preserving the
+# same fail-closed hook without creating a second app or changing model code.
+_before_request_hooks = app.before_request_funcs.setdefault(None, [])
+if not any(getattr(hook, '__name__', '') == 'enforce_internal_memory_boundary' for hook in _before_request_hooks):
+    _before_request_hooks.append(enforce_internal_memory_boundary)
 
 
 # These aliases make route-level intent explicit in reviews and tests. The

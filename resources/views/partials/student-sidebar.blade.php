@@ -204,7 +204,7 @@
 
                 <span class="sidebar-link-label">
 
-                    Journal
+                    Notes
 
                 </span>
 
@@ -534,11 +534,11 @@
 
         <span class="sidebar-avatar">
 
-            @if(auth()->user()->profile_picture)
+            @if(auth()->user()->profile_picture_url)
 
                 <img
 
-                    src="{{ asset(auth()->user()->profile_picture) }}"
+                    src="{{ auth()->user()->profile_picture_url }}"
 
                     alt="{{ auth()->user()->name }}"
 

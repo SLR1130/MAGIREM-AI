@@ -3,19 +3,20 @@
     'state' => 'idle',
     'label' => 'MAGI AI companion',
     'animated' => false,
+    'priority' => false,
 ])
 
 @php
     $size = in_array($size, ['sm', 'md', 'lg'], true) ? $size : 'sm';
-    $state = in_array($state, ['idle', 'thinking', 'responding', 'error'], true) ? $state : 'idle';
+    $state = in_array($state, ['welcome', 'idle', 'thinking', 'responding', 'completed', 'error'], true) ? $state : 'idle';
     $dimensions = ['sm' => 31, 'md' => 42, 'lg' => 54];
     $intro = filter_var($attributes->get('data-intro', 'false'), FILTER_VALIDATE_BOOLEAN);
 @endphp
 
 @once
     @push('head')
-    <link rel="stylesheet" href="{{ asset('css/magi-avatar.css') }}">
-    <script src="{{ asset('js/magi-sprite.js') }}" defer></script>
+    <link rel="stylesheet" href="{{ asset('css/magi-avatar.css') }}?v=atlas3">
+    <script src="{{ asset('js/magi-sprite.js') }}?v=atlas6" defer></script>
     @endpush
 @endonce
 
@@ -35,7 +36,8 @@
         height="{{ $dimensions[$size] }}"
         alt=""
         aria-hidden="true"
-        loading="{{ $animated ? 'lazy' : 'eager' }}"
+        loading="{{ $priority || !$animated ? 'eager' : 'lazy' }}"
+        @if($priority) fetchpriority="high" @endif
         decoding="async"
     >
     @if($animated)
@@ -45,11 +47,6 @@
                 width="{{ $dimensions[$size] }}"
                 height="{{ $dimensions[$size] }}"
                 data-sprite-src="{{ asset('assets/branding/magi-sprite-normalized.png') }}"
-                data-sprite-columns="11"
-                data-sprite-rows="4"
-                data-sprite-frames="44"
-                data-sprite-intro-count="4"
-                data-sprite-idle-start="4"
                 aria-hidden="true"
             ></canvas>
         </span>

@@ -38,11 +38,13 @@ class InternalMemoryAuthClient
         }
         $enabled = (bool) config('services.mindcare_ml.phase4a.enabled', false);
         $secret = (string) config('services.mindcare_ml.phase4a.secret', '');
+        $welcome = $operation === 'memory.initial_greeting' && ($payload['kind'] ?? null) === 'conversation_welcome';
+        $timeout = $welcome ? 20 : (int) config('services.mindcare_ml.chat.request_timeout', config('services.mindcare_ml.phase4a.timeout', 15));
         if (!$enabled) {
             $body = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
             $url = rtrim((string) config('services.mindcare_ml.url'), '/') . self::OPERATIONS[$operation];
             $response = Http::connectTimeout((int) config('services.mindcare_ml.chat.connect_timeout', config('services.mindcare_ml.phase4a.connect_timeout', 5)))
-                ->timeout((int) config('services.mindcare_ml.chat.request_timeout', config('services.mindcare_ml.phase4a.timeout', 15)))
+                ->timeout($timeout)
                 ->withBody($body, 'application/json')
                 ->send('POST', $url);
             if (!$response->successful()) {
@@ -64,7 +66,7 @@ class InternalMemoryAuthClient
         // Phase 4B authority: ignore caller/browser flags and evaluate current
         // authenticated consent, including policy version and revision.
         $consent = app(MemoryConsentService::class)->decisionForAuthenticatedSubject($subject);
-        $memoryAuthorized = $consent->allowsMemory();
+        $memoryAuthorized = !$welcome && $consent->allowsMemory();
         $body = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $issuedAt = time();
         $ttl = max(1, (int) config('services.mindcare_ml.phase4a.ttl', 60));
@@ -91,6 +93,9 @@ class InternalMemoryAuthClient
             'consent_state' => $consent->state,
             'consent_policy_version' => $consent->policyVersion,
             'consent_revision' => $consent->revision,
+            // The decision is made by Laravel, never from browser-supplied data.
+            'hybrid_demo_authorized' => $operation === 'memory.chat'
+                && app(HybridDemoAuthorization::class)->allows($subject),
         ];
         $headerSegment = $this->base64Url(json_encode($header, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
         $claimsSegment = $this->base64Url(json_encode($claims, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
@@ -103,7 +108,7 @@ class InternalMemoryAuthClient
                 'Accept' => 'application/json',
             ])
             ->connectTimeout((int) config('services.mindcare_ml.chat.connect_timeout', config('services.mindcare_ml.phase4a.connect_timeout', 5)))
-            ->timeout((int) config('services.mindcare_ml.chat.request_timeout', config('services.mindcare_ml.phase4a.timeout', 15)))
+            ->timeout($timeout)
             ->withBody($body, 'application/json')
             ->send('POST', $url);
         if (!$response->successful()) {

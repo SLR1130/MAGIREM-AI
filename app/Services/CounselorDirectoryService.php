@@ -8,22 +8,33 @@ use Illuminate\Support\Collection;
 /** Read-only, student-safe view of registered counselors. */
 class CounselorDirectoryService
 {
-    private const PUBLIC_COLUMNS = ['id', 'name', 'role', 'specialization', 'years_of_experience', 'availability_schedule', 'status', 'bio', 'profile_picture', 'is_active'];
+    private const PUBLIC_COLUMNS = [
+        'id', 'name', 'role', 'staff_position', 'specialization', 'years_of_experience',
+        'availability_schedule', 'status', 'bio', 'profile_picture', 'campus',
+        'institutional_email', 'institutional_verified_at', 'professional_profile', 'is_active',
+    ];
 
     public function eligibleCounselors(): Collection
     {
-        return User::query()->select(self::PUBLIC_COLUMNS)->where('role', 'counselor')->where('is_active', true)->orderBy('name')->get();
+        return User::query()->select(self::PUBLIC_COLUMNS)->whereIn('role', ['counselor', 'admin'])->where('is_active', true)->orderBy('name')->get();
     }
 
     public function isEligibleCounselor(int $counselorId): bool
     {
-        return User::query()->whereKey($counselorId)->where('role', 'counselor')->where('is_active', true)->exists();
+        return User::query()->whereKey($counselorId)->whereIn('role', ['counselor', 'admin'])->where('is_active', true)->exists();
     }
 
     /** Trusted, non-identifying facts suitable for the internal Flask prompt. */
     public function aiContext(): array
     {
-        $counselors = $this->eligibleCounselors();
+        // Keep the generative context minimal; public profile details and
+        // contact information never enter the AI prompt.
+        $counselors = User::query()
+            ->select(['id', 'role', 'specialization', 'status'])
+            ->whereIn('role', ['counselor', 'admin'])
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get();
         $availableNow = $counselors->filter(fn (User $counselor) => strtolower((string) $counselor->status) === 'online');
 
         return [

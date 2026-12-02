@@ -5,13 +5,14 @@ import vm from 'node:vm';
 
 function setup(initial) {
     class Node {
-        constructor(tagName = 'div') { this.tagName = tagName; this.listeners = {}; this.childNodes = []; this.dataset = {}; this.attributes = {}; this.hidden = false; this.disabled = false; this.textContent = ''; }
+        constructor(tagName = 'div') { this.tagName = tagName; this.listeners = {}; this.childNodes = []; this.dataset = {}; this.attributes = {}; this.style = {}; this.hidden = false; this.disabled = false; this.textContent = ''; }
         addEventListener(type, listener) { (this.listeners[type] ||= []).push(listener); }
-        async emit(type, event = {}) { await Promise.all((this.listeners[type] || []).map(listener => listener({ target: this, key: '', ...event }))); }
+        async emit(type, event = {}) { await Promise.all((this.listeners[type] || []).map(listener => listener({ target: this, key: '', stopPropagation() {}, ...event }))); }
         setAttribute(name, value) { this.attributes[name] = String(value); }
         getAttribute(name) { return this.attributes[name]; }
-        append(...nodes) { this.childNodes.push(...nodes); }
-        replaceChildren(...nodes) { this.childNodes = nodes; }
+        append(...nodes) { for (const node of nodes) { if (node && typeof node === 'object') node.parentNode = this; this.childNodes.push(node); } }
+        replaceChildren(...nodes) { this.childNodes = []; this.append(...nodes); }
+        remove() { if (this.parentNode) this.parentNode.childNodes = this.parentNode.childNodes.filter(node => node !== this); this.parentNode = null; }
         contains(target) { return target === this || this.childNodes.some(node => node.contains?.(target)); }
         focus() { document.activeElement = this; }
         set innerHTML(_) { throw new Error('Notification UI must not insert HTML'); }

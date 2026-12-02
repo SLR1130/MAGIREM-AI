@@ -1,0 +1,10 @@
+FROM laravel-practice:latest
+USER root
+RUN sed -i 's|http://deb|https://deb|g' /etc/apt/sources.list.d/debian.sources \
+ && apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=20 update \
+ && apt-get install -y --no-install-recommends libpng-dev libjpeg62-turbo-dev libwebp-dev libfreetype-dev fonts-dejavu-core \
+ && docker-php-ext-configure gd --with-jpeg --with-webp --with-freetype \
+ && docker-php-ext-install -j2 gd && rm -rf /var/lib/apt/lists/*
+WORKDIR /work
+ENTRYPOINT []
+CMD ["php", "--version"]

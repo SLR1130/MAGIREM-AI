@@ -311,6 +311,8 @@
 
     .msa-error svg { width: 17px; height: 17px; flex: 0 0 auto; margin-top: 1px; }
 
+    .msa-recovery-notice { margin: 0 0 16px; padding: 11px 13px; border: 1px solid #b7d9c5; border-radius: 12px; background: #edf8f2; color: #103f32; font-size: 12px; line-height: 1.5; }
+
     .msa-form { display: flex; flex-direction: column; gap: 16px; }
 
     .msa-field { display: flex; flex-direction: column; gap: 7px; }
@@ -816,6 +818,8 @@
                 <div class="msa-form-kicker">Secure account access</div>
                 <h2 class="msa-form-title">Welcome back</h2>
                 <p class="msa-form-subtitle">Sign in to continue to your MAGIREM AI wellness space.</p>
+
+                @if(session('recovery_notice'))<div class="msa-recovery-notice" role="status">{{ session('recovery_notice') }}</div>@endif
 
                 @if ($errors->any())
                     <div class="msa-error" role="alert">

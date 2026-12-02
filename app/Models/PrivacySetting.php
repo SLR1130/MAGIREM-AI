@@ -11,6 +11,8 @@ class PrivacySetting extends Model
         'share_analytics' => 'analytics_consented_at',
         'allow_anonymous_community' => 'community_consented_at',
         'allow_ai_recommendations' => 'ai_recommendations_consented_at',
+        'share_emotion_data' => 'share_emotion_data_consented_at',
+        'auto_journal_entry' => 'auto_journal_entry_consented_at',
     ];
 
     protected $fillable = [
@@ -32,6 +34,8 @@ class PrivacySetting extends Model
         'analytics_consented_at',
         'community_consented_at',
         'ai_recommendations_consented_at',
+        'share_emotion_data_consented_at',
+        'auto_journal_entry_consented_at',
         'consent_policy_version',
         'consent_source',
     ];
@@ -50,6 +54,8 @@ class PrivacySetting extends Model
         'analytics_consented_at' => 'datetime',
         'community_consented_at' => 'datetime',
         'ai_recommendations_consented_at' => 'datetime',
+        'share_emotion_data_consented_at' => 'datetime',
+        'auto_journal_entry_consented_at' => 'datetime',
     ];
 
     public function user()
@@ -74,7 +80,7 @@ class PrivacySetting extends Model
                 'data_retention_days' => 365,
                 'ai_preference_mode' => 'companion',
                 'share_emotion_data' => false,
-                'auto_journal_entry' => true,
+                'auto_journal_entry' => false,
                 'wellness_reminders_enabled' => true,
                 'reminder_frequency_hours' => 24,
             ]
@@ -106,6 +112,30 @@ class PrivacySetting extends Model
         }
 
         return (string) $this->consent_policy_version === (string) config('privacy.consent_policy_version');
+    }
+
+    public function needsConsentRenewal(string $permission): bool
+    {
+        if (!in_array($permission, ['share_analytics', 'share_emotion_data'], true)) {
+            return false;
+        }
+        if (!$this->{$permission}) {
+            return false;
+        }
+        if (!$this->hasCurrentConsent($permission)) {
+            return true;
+        }
+
+        $latestEvent = PrivacyConsentEvent::query()
+            ->where('user_id', $this->user_id)
+            ->where('permission', $permission)
+            ->orderByDesc('recorded_at')
+            ->orderByDesc('id')
+            ->first();
+
+        return $latestEvent === null
+            || !$latestEvent->granted
+            || (string) $latestEvent->policy_version !== (string) config('privacy.consent_policy_version');
     }
 
     public function scopeWithCurrentConsent($query, string $permission)

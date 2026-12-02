@@ -13,8 +13,24 @@ from diagnostics import emit_diagnostic
 from hybrid_response_engine import HybridResponseEngine
 
 
+class GeminiAPIResponse:
+    status_code = 200
+
+    def __init__(self, content):
+        self.content = content
+
+    def json(self):
+        return {'candidates': [{'content': {'parts': [{'text': self.content}]}}]}
+
+
 class ResponseQualityObservabilityTests(unittest.TestCase):
     def setUp(self):
+        self.gemini_env = patch.dict(
+            os.environ,
+            {'GEMINI_API_KEY': 'synthetic-test-key-123456', 'GEMINI_MODEL': 'gemini-test-model'},
+        )
+        self.gemini_env.start()
+        self.addCleanup(self.gemini_env.stop)
         self.engine = HybridResponseEngine(ollama_url='http://127.0.0.1:9')
 
     def test_explicit_tagalog_request_wins(self):
@@ -136,27 +152,23 @@ class ResponseQualityObservabilityTests(unittest.TestCase):
         self.assertFalse(schema['additionalProperties'])
         self.assertFalse(schema['properties']['steps']['items']['additionalProperties'])
     def test_recent_session_context_is_sent_in_order_and_capped(self):
-        class FakeResponse:
-            status_code = 200
-
-            @staticmethod
-            def json():
-                return {'message': {'content': 'Focus first on the deadlines you named, then make a short plan for the next task.'}}
-
         history = [
             {'user': f'older user {index}', 'ai': f'older assistant {index}'}
             for index in range(1, 6)
         ]
-        with patch('hybrid_response_engine.requests.post', return_value=FakeResponse()) as post:
+        with patch(
+            'gemini_bridge.requests.post',
+            return_value=GeminiAPIResponse('Focus first on the deadlines you named, then make a short plan for the next task.'),
+        ) as post:
             result = self.engine.generate('What should I prioritize?', 'anxiety', 0.8, history)
 
         self.assertTrue(result['success'])
-        messages = post.call_args.kwargs['json']['messages']
-        sent_history = messages[1:-1]
+        contents = post.call_args.kwargs['json']['contents']
+        sent_history = contents[:-1]
         self.assertEqual(len(sent_history), 10)
-        self.assertEqual(sent_history[0]['content'], 'older user 1')
-        self.assertEqual(sent_history[-1]['content'], 'older assistant 5')
-        self.assertEqual(messages[-1]['content'], 'What should I prioritize?')
+        self.assertEqual(sent_history[0]['parts'][0]['text'], 'older user 1')
+        self.assertEqual(sent_history[-1]['parts'][0]['text'], 'older assistant 5')
+        self.assertEqual(contents[-1]['parts'][0]['text'], 'What should I prioritize?')
 
     def test_english_planning_turn_is_not_misclassified_as_taglish(self):
         result = self.engine.detect_message_language(
@@ -187,18 +199,14 @@ class ResponseQualityObservabilityTests(unittest.TestCase):
             self.engine._contextual_quality_retry_reason('practical', message, actionable)
         )
     def test_verified_journal_hint_reaches_the_actual_system_message(self):
-        class FakeResponse:
-            status_code = 200
-
-            @staticmethod
-            def json():
-                return {'message': {'content': 'You can use the private Journal if writing it down feels useful.'}}
-
-        with patch('hybrid_response_engine.requests.post', return_value=FakeResponse()) as post:
+        with patch(
+            'gemini_bridge.requests.post',
+            return_value=GeminiAPIResponse('You can use the private Journal if writing it down feels useful.'),
+        ) as post:
             result = self.engine.generate('Gusto ko sana isulat lahat ng iniisip ko.', 'neutral', 0.51, [])
 
         self.assertTrue(result['success'])
-        system_message = post.call_args.kwargs['json']['messages'][0]['content']
+        system_message = post.call_args.kwargs['json']['systemInstruction']['parts'][0]['text']
         self.assertIn('VERIFIED IN-APP OPTION: MAGIREM AI has a private Journal', system_message)
         self.assertNotIn('Coping Toolkit', system_message)
     def test_quality_retry_detects_planning_without_first_pass(self):
@@ -281,23 +289,14 @@ class ResponseQualityObservabilityTests(unittest.TestCase):
             self.engine._quality_retry_reason("I'm planning to buy a new phone.", response)
         )
     def test_quality_retry_is_one_bounded_model_call(self):
-        class FakeResponse:
-            status_code = 200
-
-            def __init__(self, content):
-                self._content = content
-
-            def json(self):
-                return {'message': {'content': self._content}}
-
         responses = [
-            FakeResponse("That sounds difficult. Would you like to tell me more?"),
-            FakeResponse(
+            GeminiAPIResponse("That sounds difficult. Would you like to tell me more?"),
+            GeminiAPIResponse(
                 "Start with essentials: list transportation, meals, and school requirements. "
                 "Then track those costs for the next few days."
             ),
         ]
-        with patch('hybrid_response_engine.requests.post', side_effect=responses) as post:
+        with patch('gemini_bridge.requests.post', side_effect=responses) as post:
             result = self.engine.generate(
                 "I don't know where to begin with my school expenses.",
                 'anxiety', 0.8, []
@@ -347,21 +346,14 @@ class ResponseQualityObservabilityTests(unittest.TestCase):
         self.assertLessEqual(creative, practical)
 
     def test_application_identity_context_is_sent_only_when_the_question_requires_it(self):
-        class FakeResponse:
-            status_code = 200
-
-            @staticmethod
-            def json():
-                return {'message': {'content': 'Here is a direct answer.'}}
-
-        with patch('hybrid_response_engine.requests.post', return_value=FakeResponse()) as post:
+        with patch('gemini_bridge.requests.post', return_value=GeminiAPIResponse('Here is a direct answer.')) as post:
             self.engine.generate('Can you help me organize my review?', 'neutral', 0.5, [])
-        normal_system = post.call_args.kwargs['json']['messages'][0]['content']
+        normal_system = post.call_args.kwargs['json']['systemInstruction']['parts'][0]['text']
         self.assertNotIn('APPLICATION IDENTITY', normal_system)
 
-        with patch('hybrid_response_engine.requests.post', return_value=FakeResponse()) as post:
+        with patch('gemini_bridge.requests.post', return_value=GeminiAPIResponse('Here is a direct answer.')) as post:
             self.engine.generate('Who developed MinSuansCore?', 'neutral', 0.5, [])
-        identity_system = post.call_args.kwargs['json']['messages'][0]['content']
+        identity_system = post.call_args.kwargs['json']['systemInstruction']['parts'][0]['text']
         self.assertIn('APPLICATION IDENTITY', identity_system)
     def test_creative_preface_is_removed_without_a_second_generation(self):
         self.assertEqual(

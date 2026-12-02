@@ -10,6 +10,9 @@ use App\Http\Controllers\MentalHealthMonitoringController;
 use App\Http\Controllers\PasswordRecoveryController;
 use App\Http\Controllers\AccountOnboardingController;
 use App\Http\Controllers\Auth\GoogleAuthController;
+use App\Http\Controllers\UserPresenceController;
+use App\Http\Controllers\PersonalNoteController;
+use App\Http\Controllers\AccountProfileController;
 
 // Home page - accessible to everyone
 Route::get('/', function () {
@@ -71,6 +74,15 @@ Route::middleware(['auth', 'secure.auth'])->group(function () {
     Route::post('/account/email-verification/confirm', [\App\Http\Controllers\RegistrationController::class, 'confirmEmailVerification'])->middleware('throttle:5,10')->name('account.email.confirm');
     Route::post('/account/onboarding/personal-email', [AccountOnboardingController::class, 'setPersonalEmail'])->middleware('throttle:5,10')->name('account.onboarding.email');
 
+    Route::middleware(['account.approved'])->group(function () {
+        Route::get('/account/profile', [AccountProfileController::class, 'edit'])->name('account.profile.edit');
+        Route::put('/account/profile', [AccountProfileController::class, 'update'])->name('account.profile.update');
+        Route::put('/account/profile/notification-email', [AccountProfileController::class, 'updateNotificationEmail'])
+            ->middleware('throttle:5,10')->name('account.profile.notification-email.update');
+        Route::get('/account/profile-picture/{user}', [AccountProfileController::class, 'picture'])
+            ->whereNumber('user')->name('account.profile-picture');
+    });
+
     // A single shared feed for approved student, counselor, and admin accounts.
     // Keep the established student.* route names and /student URLs so existing
     // notifications, bookmarks, and integrations continue to resolve.
@@ -103,11 +115,18 @@ Route::middleware(['auth', 'secure.auth'])->group(function () {
 
     // Student routes
     Route::prefix('student')->name('student.')->middleware(['role:student', 'account.approved'])->group(function () {
+        Route::post('/api/presence/ping', [UserPresenceController::class, 'ping'])->middleware('throttle:30,1')->name('presence.ping');
+        Route::get('/api/presence', [UserPresenceController::class, 'index'])->name('presence.index');
         Route::get('/dashboard', function() {
             return redirect()->route('home');
         })->name('dashboard');
         Route::get('/ai-companion', [StudentController::class, 'aiCompanion'])->name('ai-companion');
-        Route::get('/journal', [StudentController::class, 'journal'])->name('journal');
+        Route::get('/journal', [PersonalNoteController::class, 'index'])->name('journal');
+        Route::post('/journal/notes', [PersonalNoteController::class, 'store'])->name('journal.notes.store');
+        Route::put('/journal/notes/{note}', [PersonalNoteController::class, 'update'])->name('journal.notes.update');
+        Route::delete('/journal/notes/{note}', [PersonalNoteController::class, 'destroy'])->name('journal.notes.destroy');
+        Route::get('/journal/previous', [PersonalNoteController::class, 'choosePrevious'])->name('journal.previous');
+        Route::post('/journal/previous/{entry}', [PersonalNoteController::class, 'copyPrevious'])->name('journal.previous.copy');
         Route::put('/journal/{entry}', [StudentController::class, 'updateEntry'])->name('journal.update');
         Route::get('/insights', [StudentController::class, 'insights'])->name('insights');
         Route::post('/insights/recommendations', [StudentController::class, 'resourceRecommendations'])
@@ -142,6 +161,7 @@ Route::middleware(['auth', 'secure.auth'])->group(function () {
         Route::post('/counseling-request', [StudentController::class, 'storeCounselingRequest'])->name('counseling-request');
         Route::get('/counseling-requests', [StudentController::class, 'counselingRequests'])->name('counseling-requests');
         Route::get('/appointments', [StudentController::class, 'appointments'])->name('appointments');
+        Route::post('/appointments/{id}/readiness', [StudentController::class, 'updateAppointmentReadiness'])->name('appointments.readiness');
         Route::post('/appointment/schedule', [StudentController::class, 'scheduleAppointment'])->name('appointment.schedule');
         
         // Appointment Request System (CORE)
@@ -180,7 +200,7 @@ Route::middleware(['auth', 'secure.auth'])->group(function () {
         Route::get('/trending-forum-threads', [StudentController::class, 'trendingForumThreads'])->name('forum.trending');
         
         // Profile Management
-        Route::put('/profile/update', [StudentController::class, 'updateProfile'])->name('profile.update');
+        Route::put('/profile/update', [AccountProfileController::class, 'update'])->name('profile.update');
         
         // Notifications
         Route::get('/api/notifications', [StudentController::class, 'getNotifications'])->name('notifications.get');
@@ -203,6 +223,8 @@ Route::middleware(['auth', 'secure.auth'])->group(function () {
 
     // Counselor routes
     Route::prefix('counselor')->name('counselor.')->middleware(['role:counselor', 'account.approved'])->group(function () {
+        Route::post('/api/presence/ping', [UserPresenceController::class, 'ping'])->middleware('throttle:30,1')->name('presence.ping');
+        Route::get('/api/presence', [UserPresenceController::class, 'index'])->name('presence.index');
         Route::get('/dashboard', [CounselorController::class, 'dashboard'])->name('dashboard');
         Route::get('/students', [CounselorController::class, 'students'])->name('students');
         Route::get('/student/{id}', [CounselorController::class, 'studentProfile'])->name('student-profile');
@@ -224,6 +246,7 @@ Route::middleware(['auth', 'secure.auth'])->group(function () {
         // Appointments
         Route::get('/appointments', [CounselorController::class, 'appointments'])->name('appointments');
         Route::post('/appointments/{id}/confirm', [CounselorController::class, 'confirmAppointment'])->name('appointments.confirm');
+        Route::post('/appointments/{id}/reschedule', [CounselorController::class, 'rescheduleAppointment'])->name('appointments.reschedule');
         Route::post('/appointments/{id}/complete', [CounselorController::class, 'completeAppointment'])->name('appointments.complete');
         Route::post('/appointments/{id}/outcome', [CounselorController::class, 'recordAppointmentOutcome'])->name('appointments.outcome');
         Route::post('/appointments/{id}/cancel', [CounselorController::class, 'cancelAppointment'])->name('appointments.cancel');
@@ -246,7 +269,12 @@ Route::middleware(['auth', 'secure.auth'])->group(function () {
 
     // Admin routes
     Route::prefix('admin')->name('admin.')->middleware('role:admin')->group(function () {
+        Route::get('/reviewers', [\App\Http\Controllers\AdminReviewerController::class, 'index'])->name('reviewers.index');
+        Route::post('/reviewers', [\App\Http\Controllers\AdminReviewerController::class, 'store'])->name('reviewers.store');
+        Route::delete('/reviewers/{user}', [\App\Http\Controllers\AdminReviewerController::class, 'destroy'])->whereNumber('user')->name('reviewers.destroy');
         Route::get('/dashboard', [AdminController::class, 'dashboard'])->name('dashboard');
+        Route::get('/activity', [AdminController::class, 'activity'])->name('activity');
+        Route::get('/guidance-operations', [AdminController::class, 'guidanceOperations'])->name('guidance-operations');
         Route::get('/users', [AdminController::class, 'users'])->name('users');
         Route::post('/toggle-registration', [AdminController::class, 'toggleRegistration'])->name('toggle-registration');
         Route::get('/create-user', [AdminController::class, 'createUser'])->name('create-user');
@@ -272,8 +300,6 @@ Route::middleware(['auth', 'secure.auth'])->group(function () {
         // Community Moderation
         Route::get('/community-moderation', [AdminController::class, 'communityModeration'])->middleware('community.participant')->name('community-moderation');
         Route::get('/community-moderation/{postId}/image', [AdminController::class, 'communityImage'])->whereNumber('postId')->middleware('community.participant')->name('community-moderation.image');
-        Route::post('/community-moderation/{postId}/approve', [AdminController::class, 'approveCommunityPost'])->middleware('community.participant')->name('community-moderation.approve');
-        Route::post('/community-moderation/{postId}/reject', [AdminController::class, 'rejectCommunityPost'])->middleware('community.participant')->name('community-moderation.reject');
         Route::post('/community-moderation/{postId}/hide', [AdminController::class, 'hideCommunityPost'])->whereNumber('postId')->middleware('community.participant')->name('community-moderation.hide');
         Route::post('/community-moderation/{postId}/restore', [AdminController::class, 'restoreCommunityPost'])->whereNumber('postId')->middleware('community.participant')->name('community-moderation.restore');
         Route::post('/community-moderation/{postId}/pin', [AdminController::class, 'pinCommunityPost'])->middleware('community.participant')->name('community-moderation.pin');
@@ -297,12 +323,22 @@ Route::middleware(['auth', 'secure.auth'])->group(function () {
 });
 
 // API routes for AI Chat - Protected by auth, secure.auth, throttle, and CSRF token
-Route::middleware(['auth', 'secure.auth', 'throttle:20,1'])->prefix('api/ai')->group(function () {
+Route::middleware(['auth', 'secure.auth', 'throttle:20,1', 'role:student', 'account.approved'])->prefix('api/ai')->group(function () {
+    // Safe session refresh for an expired/stale browser CSRF token. The
+    // following mutating requests still pass Laravel's CSRF middleware.
+    Route::get('/csrf-token', function (\Illuminate\Http\Request $request) {
+        return response()->json([
+            'success' => true,
+            'csrf_token' => csrf_token(),
+        ], 200, ['Cache-Control' => 'no-store, private']);
+    })->name('ai.csrf-token');
+
     Route::post('/chat', [AIChatController::class, 'sendMessage']);
     Route::get('/history', [AIChatController::class, 'getHistory']);
     Route::get('/summary', [AIChatController::class, 'getSummary']);
     Route::post('/clear', [AIChatController::class, 'clearConversation']);
     Route::post('/feedback', [AIChatController::class, 'submitFeedback']);
+    Route::post('/emotion-feedback', [AIChatController::class, 'submitEmotionFeedback']);
     
     // AI Preference Settings
     Route::get('/preference', [AIChatController::class, 'getAIPreference']);

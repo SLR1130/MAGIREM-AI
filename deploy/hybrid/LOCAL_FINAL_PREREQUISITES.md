@@ -1,0 +1,23 @@
+# Final release prerequisites: local preparation
+
+Status: **not approved or deployed**. No AWS modification or production database access occurred in this preparation.
+
+## Local completion
+
+- A fail-closed server-side hybrid demo gate requires: an authenticated, active, approved student using an `@example.test` address; current AI consent; HMAC enabled with a configured secret; an explicit positive numeric ID in Laravel's demo allowlist; a server-generated signed `hybrid_demo_authorized` claim; and the same ID in the ML service allowlist. Empty, absent, mismatched, unauthenticated, non-student, non-test-domain, or withdrawn-consent cases deny hybrid access. The unsigned `/analyze` path remains on the original six-class path. Student Insights also hides hybrid cues without the gate. Analytics sharing retains its independent consent and small-group privacy rules. Only a trusted operator can designate approved synthetic demo IDs; no real account should be designated.
+- Gemini remains the configured default in code and is explicitly selected in the environment template. Local Ollama support is opt-in; its weights are excluded from the source archive and must not be installed in the online runtime.
+- A fresh local Vite frontend build completed in an isolated output directory; it emitted upstream module-directive and large-chunk warnings. Existing local `public/build` and production assets were not overwritten.
+- An offline synthetic smoke test used the locked Linux image with networking disabled. Actual DistilRoBERTa returned `ml_server_trained`; an unsigned chat returned 401; a signed non-allowlisted account returned restricted/no GoEmotions; a signed allowlisted demo ran actual GoEmotions and hybrid fusion. Gemini was deliberately unconfigured, so the reply was fallback; this is not a live-provider validation or an end-to-end browser test.
+- Targeted Laravel tests: 26 passed, 141 assertions. Targeted Python tests: 27 passed, including signed request, tamper rejection, provider routing and non-diagnostic safeguards. The isolated SQLite migration tests checked additive schema roundtrip and preservation of synthetic legacy records. These are functional results, not scientific accuracy or professional validation.
+- A network-isolated disposable MySQL 8.4 container rehearsed encrypted synthetic database dump/restore and encrypted archive restoration with placeholders for an app key, uploads, previous release, ML unit, nginx and TLS. Files were mode 600 inside the synthetic container. The temporary container was stopped; its synthetic tmpfs data was removed. This did not exercise actual production paths, a production public-key recipient, private-key custody, release switching, or production restoration.
+- The source archive, separate model assets and wheelhouse are linked and checksummed in `release-manifest.json` and `source-release-inventory-final.json`. Run `python deploy/hybrid/verify_local_release.py` to recheck them; the existing image is the verified locked runtime and loads the source through mounts, not a newly built image containing the final source. No production deployment is implied.
+
+## Remaining gates
+
+1. The authorized owner must rotate the previously exposed Google OAuth client secret and Gemini API key, update approved secret stores securely, and verify service continuity. Never paste the credentials into chat or Git.
+2. An authorized adult operator must verify actual encrypted production backups, recipient-key custody, full host paths, and isolated restore/rollback in an approved maintenance window. The previous local database backup is Git-ignored but has broad inherited Windows ACLs and must be separately secured.
+3. Assign and authorize a synthetic `@example.test` demo account and matching Laravel/ML IDs; verify the institution's account provisioning process supports it. Never use real student accounts. Reconcile the full source release against the target and run an actual signed Laravel-to-Flask demo smoke after installation; independent tests here do not replace that test.
+4. Verify Gemini with an authorized key using synthetic input and confirm provenance and cue delivery. The current configured model identifier has not been independently validated for the target account.
+5. Obtain the required independent multilingual annotation, professional safety review, institutional and privacy approvals before any real-student access. Filipino/Taglish classification remains experimental.
+
+Detailed safety-sensitive backup, installation and rollback steps are in `PRODUCTION_UPDATE_RUNBOOK.md`. No production commands have been executed.

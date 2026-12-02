@@ -46,7 +46,7 @@ class AppointmentService
      */
     public function getAvailableCounselors()
     {
-        return User::where('role', 'counselor')
+        return User::whereIn('role', ['counselor', 'admin'])
             ->where('is_active', true)
             ->get();
     }

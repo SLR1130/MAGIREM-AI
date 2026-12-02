@@ -41,6 +41,7 @@
 }
 
 .cdash a { text-decoration:none; }
+.cdash svg { display:block; flex:0 0 auto; }
 
 .cdash-head {
     display:flex;
@@ -245,6 +246,7 @@
 .cdash-stat-icon {
     width:31px;
     height:31px;
+    margin:0;
     display:grid;
     place-items:center;
     border-radius:9px;
@@ -282,7 +284,7 @@
     font-weight:850;
 }
 
-.cdash-stat span {
+.cdash-stat > span:not(.cdash-stat-icon) {
     display:block;
     margin-top:5px;
     color:var(--forest);
@@ -374,7 +376,7 @@
     display:grid;
     grid-template-columns:minmax(0,1.25fr) minmax(320px,.75fr);
     gap:12px;
-    align-items:start;
+    align-items:stretch;
 }
 
 .cdash-grid-two {
@@ -865,13 +867,47 @@
 }
 
 @media(max-width:700px) {
-    .cdash { padding-inline:12px; }
-    .cdash-head { align-items:flex-start; flex-direction:column; }
-    .cdash-stats { grid-template-columns:1fr; }
-    .cdash-tabs { overflow-x:auto; }
-    .cdash-tab { min-width:135px; }
-    .cdash-actions-grid { grid-template-columns:1fr; }
-    .cdash-risk-grid { grid-template-columns:1fr; }
+    .cdash { padding:4px 12px 24px; }
+    .cdash-head { align-items:flex-start; flex-direction:column; gap:12px; margin-bottom:12px; }
+    .cdash-head h1 { max-width:100%; font-size:clamp(27px,7vw,34px); line-height:1.04; overflow-wrap:anywhere; }
+    .cdash-head p { margin-top:6px; font-size:10px; }
+    .cdash-actions { width:100%; }
+    .cdash-btn { flex:1 1 0; min-height:42px; padding-inline:10px; }
+    .cdash-summary { gap:8px; margin-bottom:8px; }
+    .cdash-welcome { padding:16px; border-radius:16px; }
+    .cdash-welcome h2 { font-size:19px; line-height:1.2; }
+    .cdash-welcome p { font-size:10px; }
+    .cdash-priority-note { padding:14px; border-radius:16px; }
+    .cdash-priority-note p { font-size:9px; }
+    .cdash-stats { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-bottom:10px; }
+    .cdash-stat { min-height:112px; padding:11px; border-radius:13px; }
+    .cdash-stat-icon { width:30px; height:30px; }
+    .cdash-stat-icon svg { width:16px; height:16px; }
+    .cdash-stat strong { margin-top:8px; font-size:22px; }
+    .cdash-stat > span:not(.cdash-stat-icon) { font-size:9px; line-height:1.3; }
+    .cdash-stat small { font-size:8px; line-height:1.35; }
+    .cdash-tabs { gap:4px; margin-bottom:9px; overflow-x:auto; scrollbar-width:none; }
+    .cdash-tabs::-webkit-scrollbar { display:none; }
+    .cdash-tab { min-width:0; min-height:42px; padding:0 5px; gap:5px; font-size:8px; white-space:nowrap; }
+    .cdash-tab svg { width:14px; height:14px; }
+    .cdash-actions-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+    .cdash-action-card { min-height:82px; padding:10px; }
+    .cdash-action-icon { width:29px; height:29px; }
+    .cdash-action-icon svg { width:15px; height:15px; }
+    .cdash-action-card strong { font-size:9px; }
+    .cdash-action-card span span { font-size:8px; }
+    .cdash-risk-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+    .cdash-panel-head { padding:11px 12px; }
+    .cdash-panel-body { padding:10px 11px 12px; }
+    .cdash-empty { padding:26px 14px; }
+    .cdash-grid-main, .cdash-grid-two { gap:9px; }
+}
+
+@media(max-width:360px) {
+    .cdash { padding-inline:9px; }
+    .cdash-btn { gap:5px; padding-inline:7px; font-size:8px; }
+    .cdash-tab { gap:3px; font-size:7.5px; }
+    .cdash-stat { padding:9px; }
 }
 </style>
 

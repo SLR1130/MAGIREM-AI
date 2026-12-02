@@ -410,7 +410,11 @@ class EmotionDetectionService
             'crisis_category' => $result['crisis_category'] ?? null,
             'contexts' => $result['contexts'] ?? [],
             'context_details' => $result['context_details'] ?? [],
-            'processing_time_ms' => $result['processing_time_ms'] ?? round($elapsedTime * 1000)
+            'processing_time_ms' => $result['processing_time_ms'] ?? round($elapsedTime * 1000),
+            // Additive local GoEmotions metadata; the six-class fields above
+            // remain the backwards-compatible Laravel authority.
+            'goemotions' => $result['goemotions'] ?? [],
+            'hybrid_emotion' => $result['hybrid_emotion'] ?? [],
         ];
     }
     
@@ -519,7 +523,9 @@ class EmotionDetectionService
                 'crisis_confidence' => $result['crisis_confidence'] ?? 0,
                 'crisis_category' => $result['crisis_category'] ?? null,
                 'contexts' => $result['contexts'] ?? [],
-                'context_details' => $result['context_details'] ?? []
+                'context_details' => $result['context_details'] ?? [],
+                'goemotions' => $result['goemotions'] ?? [],
+                'hybrid_emotion' => $result['hybrid_emotion'] ?? [],
             ];
 
         } catch (\Exception $e) {

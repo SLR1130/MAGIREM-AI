@@ -803,7 +803,7 @@ function saveSessionNote() {
     const note = noteInput.value.trim();
     
     if (!note) {
-        alert('Please enter a note');
+        window.magiAlert('Enter a note before saving.', 'warning');
         return;
     }
     
@@ -819,16 +819,25 @@ function saveSessionNote() {
             mood_assessment: moodAssessment || null
         })
     })
-    .then(response => response.json())
+    .then(response => {
+        if (!response.ok) throw new Error('Unable to save session note.');
+        return response.json();
+    })
     .then(data => {
         if (data.success) {
             noteInput.value = '';
             document.getElementById('moodAssessment').value = '';
-            alert('Session note saved successfully');
-            location.reload();
+            const notification = window.magiToast('Session note saved.', 'success');
+            if (notification && typeof notification.then === 'function') notification.then(() => location.reload());
+            else location.reload();
+            return;
         }
+        window.magiAlert('Unable to save the session note. Please try again.', 'error');
     })
-    .catch(error => console.error('Error:', error));
+    .catch(error => {
+        console.error('Error saving session note:', error);
+        window.magiAlert('Unable to save the session note. Please try again.', 'error');
+    });
 }
 
 // Auto-scroll to bottom of messages

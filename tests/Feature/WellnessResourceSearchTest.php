@@ -230,7 +230,7 @@ class WellnessResourceSearchTest extends TestCase
             ]),
         ]);
         \Illuminate\Support\Facades\Cache::forget('wellness:medlineplus:reader-v2:' . sha1('sleep'));
-        \Illuminate\Support\Facades\Cache::forget('wellness:europe-pmc:reader-v2:' . sha1('sleep'));
+        \Illuminate\Support\Facades\Cache::forget('wellness:europe-pmc:reader-v3:' . sha1('sleep'));
 
         $this->actingAs($student)->getJson(route('student.resources.search', ['q' => 'sleep']))
             ->assertOk()
@@ -522,7 +522,7 @@ class WellnessResourceSearchTest extends TestCase
             'services.wellness_resources.medlineplus.enabled' => false,
             'services.wellness_resources.europe_pmc.enabled' => true,
         ]);
-        Cache::forget('wellness:europe-pmc:reader-v2:' . sha1('sleep research reader'));
+        Cache::forget('wellness:europe-pmc:reader-v3:' . sha1('sleep research reader'));
         Http::fake(['https://www.ebi.ac.uk/europepmc/webservices/rest/search*' => Http::response([
             'resultList' => ['result' => [
                 ['source' => 'PMC', 'pmcid' => 'PMC123456', 'title' => 'Licensed abstract', 'abstractText' => '<p>Safe <i>source</i> abstract.</p>', 'license' => 'CC BY 4.0', 'authorString' => 'A. Author', 'journalInfo' => ['journal' => ['title' => 'Wellness Journal']], 'pubYear' => '2026'],
@@ -541,6 +541,61 @@ class WellnessResourceSearchTest extends TestCase
         $this->assertSame('', $metadataOnly['reader_content']);
         $this->assertStringContainsString('supported reuse license', $metadataOnly['reader_note']);
         Http::assertSent(fn ($request) => str_contains($request->url(), '/search') && $request['resultType'] === 'core');
+    }
+
+    public function test_licensed_pmc_figure_thumbnails_render_for_initial_and_live_search_results(): void
+    {
+        config([
+            'services.wellness_resources.medlineplus.enabled' => false,
+            'services.wellness_resources.europe_pmc.enabled' => true,
+        ]);
+        $image = 'https://cdn.ncbi.nlm.nih.gov/pmc/blobs/a1/123456/b2/figure-1.jpg';
+        Http::fake([
+            'https://www.ebi.ac.uk/europepmc/webservices/rest/search*' => Http::response([
+                'resultList' => ['result' => [[
+                    'source' => 'PMC',
+                    'pmcid' => 'PMC123456',
+                    'title' => 'Openly licensed wellness study',
+                    'abstractText' => 'A source-provided study abstract.',
+                    'license' => 'CC BY 4.0',
+                    'authorString' => 'A. Author',
+                    'journalTitle' => 'Wellness Journal',
+                    'pubYear' => '2026',
+                ], [
+                    'source' => 'PMC',
+                    'pmcid' => 'PMC654321',
+                    'title' => 'Restricted wellness study',
+                    'license' => 'Publisher license',
+                ]]],
+            ]),
+            'https://pmc.ncbi.nlm.nih.gov/articles/PMC123456/*' => Http::response(
+                '<html><body><figure><img class="graphic zoom-in" src="' . $image . '" alt="Figure 1"><figcaption><p>An educational diagram of emotional wellbeing.</p></figcaption></figure></body></html>',
+                200,
+                ['Content-Type' => 'text/html']
+            ),
+        ]);
+        Cache::forget('wellness:europe-pmc:reader-v3:' . sha1('licensed thumbnail'));
+
+        $student = $this->student();
+        $this->actingAs($student)
+            ->get(route('student.resources', ['q' => 'licensed thumbnail', 'public_sources' => 1, 'research' => 1]))
+            ->assertOk()
+            ->assertSee('src="' . $image . '"', false)
+            ->assertSee('alt="An educational diagram of emotional wellbeing."', false)
+            ->assertSee('Figure from A. Author: Openly licensed wellness study. No changes made.')
+            ->assertSee('https://creativecommons.org/licenses/by/4.0/', false);
+
+        $this->getJson(route('student.resources.search', ['q' => 'licensed thumbnail', 'public_sources' => 1, 'research' => 1]))
+            ->assertOk()
+            ->assertJsonPath('public.0.image', $image)
+            ->assertJsonPath('public.0.thumbnail_is_permitted', true)
+            ->assertJsonPath('public.0.image_alt', 'An educational diagram of emotional wellbeing.')
+            ->assertJsonPath('public.0.image_license_url', 'https://creativecommons.org/licenses/by/4.0/')
+            ->assertJsonPath('public.1.image', null)
+            ->assertJsonPath('public.1.thumbnail_is_permitted', false);
+
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/articles/PMC123456/'));
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/articles/PMC654321/'));
     }
 
     public function test_combined_web_search_keeps_results_from_both_public_providers(): void
@@ -568,7 +623,7 @@ class WellnessResourceSearchTest extends TestCase
             'https://www.ebi.ac.uk/europepmc/webservices/rest/search*' => Http::response(['resultList' => ['result' => $europeResults]]),
         ]);
         Cache::forget('wellness:medlineplus:reader-v2:' . sha1('sleep research'));
-        Cache::forget('wellness:europe-pmc:reader-v2:' . sha1('sleep research'));
+        Cache::forget('wellness:europe-pmc:reader-v3:' . sha1('sleep research'));
 
         $results = app(WellnessResourceSearchService::class)->search('sleep research', 1, true, null, true)['remote'];
 

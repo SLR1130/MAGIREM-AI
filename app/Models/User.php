@@ -6,6 +6,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Str;
 
 class User extends Authenticatable
 {
@@ -49,6 +50,7 @@ class User extends Authenticatable
         'microsoft_object_id',
         'institutional_email',
         'notification_email',
+        'professional_profile',
         'verification_document_path',
         'internal_review_reason',
         'information_request',
@@ -80,6 +82,7 @@ class User extends Authenticatable
             'owner_onboarding_required' => 'boolean',
             'notification_email_confirmed_at' => 'datetime',
             'notification_email_confirmed_by' => 'integer',
+            'professional_profile' => 'array',
         ];
     }
 
@@ -106,12 +109,18 @@ class User extends Authenticatable
     /** Account review is a separate privilege from general administrator access. */
     public function canReviewAccountVerification(): bool
     {
-        $reviewerIds = (array) config('services.account_verification.reviewer_user_ids', []);
-
         return $this->isAdmin()
             && (bool) $this->is_active
             && $this->isApproved()
-            && (empty($reviewerIds) || in_array((int) $this->getKey(), array_map('intval', $reviewerIds), true));
+            && app(\App\Services\AccountReviewerAuthorization::class)->isReviewer((int) $this->getKey());
+    }
+
+    public function canManageAccountReviewers(): bool
+    {
+        return $this->isAdmin()
+            && (bool) $this->is_active
+            && $this->isApproved()
+            && in_array((int) $this->getKey(), array_map('intval', (array) config('services.account_verification.head_admin_user_ids', [])), true);
     }
 
     public function isCounselor()
@@ -119,9 +128,39 @@ class User extends Authenticatable
         return $this->role === 'counselor';
     }
 
+    /**
+     * Active, approved administrators and counselors can use the existing
+     * guidance workspace. Case records remain scoped by appointment and
+     * participant checks in the counseling controllers.
+     */
+    public function canAccessGuidanceWorkspace(): bool
+    {
+        return ($this->isCounselor() || $this->isAdmin())
+            && (bool) $this->is_active
+            && $this->isApproved();
+    }
+
     public function isStudent()
     {
         return $this->role === 'student';
+    }
+
+    public function getProfilePictureUrlAttribute(): ?string
+    {
+        $path = trim((string) $this->profile_picture);
+        if ($path === '') {
+            return null;
+        }
+
+        if (Str::startsWith($path, ['https://', 'http://'])) {
+            return $path;
+        }
+
+        if (Str::startsWith($path, 'profile-pictures/'.$this->getKey().'/')) {
+            return route('account.profile-picture', $this->getKey());
+        }
+
+        return asset(ltrim($path, '/'));
     }
 
     public function isApproved(): bool

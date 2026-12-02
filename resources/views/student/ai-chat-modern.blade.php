@@ -1271,15 +1271,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Clear chat
     clearChatBtn.addEventListener('click', async function() {
-        const confirmed = typeof magiConfirm === 'function'
-            ? await magiConfirm({
-                title: 'Clear Conversation',
-                text: 'Are you sure you want to clear the conversation?',
-                confirmButtonText: 'Clear Chat',
-                isDanger: true,
-                icon: 'warning'
-            })
-            : confirm('Are you sure you want to clear the conversation?');
+        const confirmed = await window.magiConfirm({
+            title: 'Clear this conversation?',
+            text: 'The current conversation will be cleared.',
+            confirmButtonText: 'Clear conversation',
+            cancelButtonText: 'Keep conversation',
+            isDanger: true
+        });
 
         if (confirmed) {
             messagesContainer.innerHTML = `
