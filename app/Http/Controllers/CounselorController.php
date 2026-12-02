@@ -13,6 +13,7 @@ use App\Services\AppointmentLifecycleService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class CounselorController extends Controller
 {
@@ -66,32 +67,48 @@ class CounselorController extends Controller
         // ── Chart Data ──────────────────────────────────────────────
 
         // 1. Emotion Distribution (Pie Chart)
-        $emotionDistribution = $this->assignedConsentedEntries($counselorId)
-            ->selectRaw('detected_emotion, COUNT(*) as count')
-            ->whereNotNull('detected_emotion')
-            ->groupBy('detected_emotion')
-            ->orderBy('count', 'desc')
-            ->pluck('count', 'detected_emotion')
-            ->toArray();
+        $nativeLabels = array_values((array) config('emotion_taxonomy.goemotions.labels', []));
+        $emotionDistribution = [];
+        $nativeRows = $this->assignedConsentedEntries($counselorId)
+            ->where('goemotions_status', 'ok')
+            ->get(['goemotions_labels']);
+        foreach ($nativeLabels as $emotion) {
+            $count = $nativeRows->filter(function ($entry) use ($emotion): bool {
+                $labels = is_array($entry->goemotions_labels)
+                    ? $entry->goemotions_labels
+                    : (json_decode((string) $entry->goemotions_labels, true) ?: []);
+                $top = array_values(array_filter((array) $labels, 'is_string'))[0] ?? null;
+                return mb_strtolower((string) $top, 'UTF-8') === mb_strtolower($emotion, 'UTF-8');
+            })->count();
+            if ($count > 0) {
+                $emotionDistribution[$emotion] = $count;
+            }
+        }
+        arsort($emotionDistribution);
 
         // 2. Daily Emotion Trend – last 7 days (Line Chart)
         $last7DaysLabels = [];
         $emotionTrends = [];
-        $trendEmotions = ['happy', 'sad', 'anxious', 'angry', 'neutral', 'depressed'];
+        $trendEmotions = array_slice($nativeLabels, 0, 28);
 
         for ($i = 6; $i >= 0; $i--) {
             $date = now()->subDays($i)->format('Y-m-d');
             $last7DaysLabels[] = now()->subDays($i)->format('M d');
 
-            $dayData = $this->assignedConsentedEntries($counselorId)
+            $dayRows = $this->assignedConsentedEntries($counselorId)
                 ->whereDate('created_at', $date)
-                ->selectRaw('detected_emotion, COUNT(*) as count')
-                ->groupBy('detected_emotion')
-                ->pluck('count', 'detected_emotion')
-                ->toArray();
+                ->where('goemotions_status', 'ok')
+                ->get(['goemotions_labels', 'user_id']);
 
             foreach ($trendEmotions as $emotion) {
-                $emotionTrends[$emotion][] = $dayData[$emotion] ?? 0;
+                $count = $dayRows->filter(function ($entry) use ($emotion): bool {
+                    $labels = is_array($entry->goemotions_labels)
+                        ? $entry->goemotions_labels
+                        : (json_decode((string) $entry->goemotions_labels, true) ?: []);
+                    $top = array_values(array_filter((array) $labels, 'is_string'))[0] ?? null;
+                    return mb_strtolower((string) $top, 'UTF-8') === mb_strtolower($emotion, 'UTF-8');
+                })->count();
+                $emotionTrends[$emotion][] = $count;
             }
         }
 
@@ -177,8 +194,11 @@ class CounselorController extends Controller
         $cancelled = $base()->where('status', 'cancelled')
             ->orderByDesc('updated_at')->orderByDesc('id')->take(10)->get();
 
+        $todayStart = now()->timezone(config('appointments.timezone'))->startOfDay()->utc();
+        $tomorrowStart = $todayStart->copy()->timezone(config('appointments.timezone'))->addDay()->utc();
         $todayCount = $base()->where('status', 'confirmed')->whereNull('session_outcome')
-            ->whereDate('appointment_date', today())->count();
+            ->where('appointment_date', '>=', $todayStart)
+            ->where('appointment_date', '<', $tomorrowStart)->count();
         $upcomingCount = $base()->where('status', 'confirmed')->whereNull('session_outcome')
             ->where('appointment_date', '>', now())->count();
 
@@ -189,12 +209,25 @@ class CounselorController extends Controller
     }
     public function confirmAppointment(Request $request, $id)
     {
+        $timezone = config('appointments.timezone');
         $data = $request->validate([
-            'appointment_date' => 'required|date|after:now',
+            'appointment_date' => ['required', 'date', function ($attribute, $value, $fail) use ($timezone) {
+                try {
+                    $date = \Carbon\Carbon::createFromFormat('!Y-m-d\TH:i', (string) $value, $timezone);
+                } catch (\Throwable $exception) {
+                    $fail('Choose a valid appointment date and time.');
+                    return;
+                }
+                if (!$date || !$date->isFuture()) {
+                    $fail('Choose a future appointment date and time.');
+                }
+            }],
             'counselor_notes' => 'nullable|string|max:500',
         ]);
 
-        $appointment = DB::transaction(function () use ($data, $id) {
+        $scheduledAt = \Carbon\Carbon::createFromFormat('!Y-m-d\TH:i', $data['appointment_date'], $timezone)->utc();
+        $appointment = DB::transaction(function () use ($data, $id, $scheduledAt) {
+            User::whereKey(Auth::id())->lockForUpdate()->firstOrFail();
             $appointment = Appointment::where(function ($query) {
                     $query->whereNull('counselor_id')
                         ->orWhere('counselor_id', Auth::id());
@@ -203,10 +236,13 @@ class CounselorController extends Controller
                 ->lockForUpdate()
                 ->findOrFail($id);
 
+            User::whereKey($appointment->student_id)->lockForUpdate()->firstOrFail();
+            $this->ensureAppointmentTimeAvailable($appointment, (int) Auth::id(), $scheduledAt);
+
             $appointment->update([
                 'counselor_id' => Auth::id(),
                 'status' => 'confirmed',
-                'appointment_date' => $data['appointment_date'],
+                'appointment_date' => $scheduledAt,
                 'counselor_notes' => $data['counselor_notes'] ?? null,
             ]);
 
@@ -224,6 +260,82 @@ class CounselorController extends Controller
         \App\Services\NotificationService::appointmentConfirmed($appointment);
 
         return back()->with('success', 'Appointment confirmed successfully.');
+    }
+
+    public function rescheduleAppointment(Request $request, $id)
+    {
+        $timezone = config('appointments.timezone', 'Asia/Manila');
+        $data = $request->validate([
+            'appointment_date' => ['required', 'date_format:Y-m-d\TH:i'],
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $scheduledAt = \Carbon\Carbon::createFromFormat('!Y-m-d\TH:i', $data['appointment_date'], $timezone)->utc();
+        if (!$scheduledAt->isFuture()) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'appointment_date' => 'Choose a future appointment date and time.',
+            ]);
+        }
+
+        $changed = DB::transaction(function () use ($id, $data, $scheduledAt, $timezone) {
+            // Serialize reschedules for this counselor and lock the target so an
+            // outcome or cancellation cannot be overwritten concurrently.
+            User::whereKey(Auth::id())->lockForUpdate()->firstOrFail();
+            $appointment = Appointment::where('counselor_id', Auth::id())->lockForUpdate()->findOrFail($id);
+            if ($appointment->status !== 'confirmed' || $appointment->session_outcome !== null) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'appointment_date' => 'Only confirmed appointments without a recorded outcome can be rescheduled.',
+                ]);
+            }
+            User::whereKey($appointment->student_id)->lockForUpdate()->firstOrFail();
+
+            $oldDate = $appointment->appointment_date;
+            if ($oldDate && $oldDate->equalTo($scheduledAt)) {
+                return false;
+            }
+
+            $this->ensureAppointmentTimeAvailable($appointment, (int) Auth::id(), $scheduledAt);
+
+            $appointment->update([
+                'appointment_date' => $scheduledAt,
+                'student_ready_at' => null,
+            ]);
+            $oldLabel = $oldDate ? $oldDate->copy()->setTimezone($timezone)->format('Y-m-d H:i') : 'not set';
+            $newLabel = $scheduledAt->copy()->setTimezone($timezone)->format('Y-m-d H:i');
+            AppointmentStatusHistory::create([
+                'appointment_id' => $appointment->id,
+                'from_status' => 'confirmed', 'to_status' => 'confirmed',
+                'changed_by' => Auth::id(),
+                'reason' => "Rescheduled from {$oldLabel} to {$newLabel} ({$timezone})."
+                    . (!empty($data['reason']) ? ' ' . $data['reason'] : ''),
+            ]);
+            \App\Services\NotificationService::appointmentRescheduled($appointment->fresh(['student', 'counselor']));
+            return true;
+        });
+
+        return back()->with('appointment_tab', 'confirmed')->with('success', $changed
+            ? 'Appointment rescheduled. The student has been notified.'
+            : 'The appointment time was unchanged.');
+    }
+
+    private function ensureAppointmentTimeAvailable(Appointment $appointment, int $counselorId, \Carbon\Carbon $scheduledAt): void
+    {
+        $minutes = max(1, (int) config('appointments.session_duration_minutes', 60));
+        $conflict = Appointment::query()
+            ->whereKeyNot($appointment->id)
+            ->where('status', 'confirmed')->whereNull('session_outcome')
+            ->where(function ($query) use ($appointment, $counselorId) {
+                $query->where('counselor_id', $counselorId)
+                    ->orWhere('student_id', $appointment->student_id);
+            })
+            ->where('appointment_date', '>', $scheduledAt->copy()->subMinutes($minutes))
+            ->where('appointment_date', '<', $scheduledAt->copy()->addMinutes($minutes))
+            ->exists();
+        if ($conflict) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'appointment_date' => 'This time overlaps another appointment for you or the student. Choose another time.',
+            ]);
+        }
     }
 
     public function completeAppointment(Request $request, $id)
@@ -288,7 +400,10 @@ class CounselorController extends Controller
             );
 
             $oldStatus = $appointment->status;
-            $appointment->update(['status' => 'cancelled']);
+            $appointment->update([
+                'status' => 'cancelled',
+                'student_ready_at' => null,
+            ]);
 
             AppointmentStatusHistory::create([
                 'appointment_id' => $appointment->id,
@@ -313,16 +428,43 @@ class CounselorController extends Controller
         abort_unless($this->hasJournalAccess((int) $id, (int) Auth::id()), 403,
             'A confirmed appointment and current counselor-sharing consent are required.');
 
+        $this->auditSensitiveStudentAccess((int) $id, 'journal_and_emotional_summary');
+
         $entries = EmotionalEntry::where('user_id', $id)
             ->orderBy('created_at', 'desc')
             ->get();
 
-        // Emotion breakdown summary
-        $emotionSummary = EmotionalEntry::where('user_id', $id)
-            ->selectRaw('detected_emotion, count(*) as cnt')
-            ->groupBy('detected_emotion')
-            ->orderByDesc('cnt')
-            ->get();
+        // Native GoEmotions summary only. It remains source-attributed and
+        // is never presented as a permanent student status.
+        $nativeLabels = array_values((array) config('emotion_taxonomy.goemotions.labels', []));
+        $nativeEntries = EmotionalEntry::where('user_id', $id)
+            ->where('goemotions_status', 'ok')
+            ->get(['goemotions_labels', 'created_at']);
+        $emotionCounts = [];
+        foreach ($nativeEntries as $entry) {
+            $labels = is_array($entry->goemotions_labels)
+                ? $entry->goemotions_labels
+                : (json_decode((string) $entry->goemotions_labels, true) ?: []);
+            $top = array_values(array_filter((array) $labels, 'is_string'))[0] ?? null;
+            if ($top !== null && in_array(mb_strtolower((string) $top, 'UTF-8'), array_map(fn ($label) => mb_strtolower($label, 'UTF-8'), $nativeLabels), true)) {
+                $emotionCounts[(string) $top] = ($emotionCounts[(string) $top] ?? 0) + 1;
+            }
+        }
+        arsort($emotionCounts);
+        $emotionSummary = collect($emotionCounts)->map(function (int $count, string $label) use ($nativeEntries): object {
+            $lastSeen = $nativeEntries->filter(function ($entry) use ($label): bool {
+                $labels = is_array($entry->goemotions_labels)
+                    ? $entry->goemotions_labels
+                    : (json_decode((string) $entry->goemotions_labels, true) ?: []);
+                $top = array_values(array_filter((array) $labels, 'is_string'))[0] ?? null;
+                return mb_strtolower((string) $top, 'UTF-8') === mb_strtolower($label, 'UTF-8');
+            })->sortByDesc('created_at')->first();
+            return (object) [
+                'detected_emotion' => $label,
+                'cnt' => $count,
+                'last_seen_at' => optional($lastSeen?->created_at)->toIso8601String(),
+            ];
+        })->values();
 
         return view('counselor.student-profile', compact('student', 'entries', 'emotionSummary'));
     }
@@ -338,14 +480,22 @@ class CounselorController extends Controller
     {
         $counselorId = Auth::id();
 
-        // Get students with confirmed appointments (always show this list)
+        // Admin counselors may reply to students who started a direct conversation.
         $students = User::where('role', 'student')
-            ->whereHas('appointments', function($query) use ($counselorId) {
-                $query->where('counselor_id', $counselorId)
-                      ->where(function ($appointmentQuery) {
-                          $appointmentQuery->whereIn('status', ['confirmed', 'completed', 'cancelled'])
-                              ->orWhereNotNull('session_outcome');
-                      });
+            ->with('profile:id,user_id,last_seen_at')
+            ->where(function ($query) use ($counselorId) {
+                $query->whereHas('appointments', function ($appointments) use ($counselorId) {
+                    $appointments->where('counselor_id', $counselorId)
+                        ->where(function ($appointmentQuery) {
+                            $appointmentQuery->whereIn('status', ['confirmed', 'completed', 'cancelled'])
+                                ->orWhereNotNull('session_outcome');
+                        });
+                });
+                if (Auth::user()->isAdmin()) {
+                    $query->orWhereHas('receivedMessages', fn ($messages) => $messages
+                        ->where('counselor_id', $counselorId)
+                        ->whereColumn('sender_id', 'users.id'));
+                }
             })
             ->orderBy('student_id')
             ->get();
@@ -360,39 +510,42 @@ class CounselorController extends Controller
             // Verify student exists
             $student = User::where('role', 'student')->findOrFail($studentId);
 
-            // CHECK: Does this counselor have a CONFIRMED appointment with this student?
+            // Direct admin conversations are limited to student-initiated threads.
             $hasAppointment = $this->hasAppointmentHistory((int) $studentId, (int) $counselorId);
-            $hasAccess = $this->hasMessagingAppointmentAccess((int) $studentId, (int) $counselorId);
+            $hasDirectConversation = Auth::user()->isAdmin()
+                && $this->hasStudentInitiatedAdminConversation((int) $studentId, (int) $counselorId);
+            $hasAccess = $this->hasMessagingAppointmentAccess((int) $studentId, (int) $counselorId)
+                || $hasDirectConversation;
 
-            // DEBUG: Log access attempt
-            \Log::info('Messaging workspace access attempt', [
-                'counselor_id' => $counselorId,
-                'student_id' => $studentId,
-                'has_confirmed_appointment' => $hasAccess,
-                'has_appointment_history' => $hasAppointment,
-            ]);
-
-            // If no confirmed appointment, deny access
-            if (!$hasAppointment) {
-                return back()->withErrors(['error' => 'You must have a confirmed appointment with this student before messaging.']);
+            if (!$hasAppointment && !$hasDirectConversation) {
+                return back()->withErrors(['error' => 'This student has not started a conversation or appointment with you.']);
             }
 
-            // Get messages ONLY from after first confirmed appointment
-            $firstAppointment = Appointment::where('student_id', $studentId)
-                ->where('counselor_id', $counselorId)
-                ->where(function ($query) {
-                    $query->whereIn('status', ['confirmed', 'completed', 'cancelled'])
-                        ->orWhereNotNull('session_outcome');
-                })
-                ->orderBy('created_at', 'asc')
-                ->first();
+            if ($hasAccess || $hasDirectConversation) {
+                $this->auditSensitiveStudentAccess((int) $studentId, 'counselor_conversation');
+            }
 
-            if ($firstAppointment) {
+            if ($hasAppointment) {
+                $firstAppointment = Appointment::where('student_id', $studentId)
+                    ->where('counselor_id', $counselorId)
+                    ->where(function ($query) {
+                        $query->whereIn('status', ['confirmed', 'completed', 'cancelled'])
+                            ->orWhereNotNull('session_outcome');
+                    })
+                    ->orderBy('created_at', 'asc')
+                    ->first();
+
                 $messages = CounselorMessage::where('student_id', $studentId)
                     ->where(function ($query) use ($counselorId) {
                         $query->where('counselor_id', $counselorId)->orWhere('sender_id', $counselorId);
                     })
-                    ->where('created_at', '>=', $firstAppointment->created_at)
+                    ->when($firstAppointment, fn ($query) => $query->where('created_at', '>=', $firstAppointment->created_at))
+                    ->with(['sender'])
+                    ->orderBy('created_at', 'asc')
+                    ->get();
+            } elseif ($hasDirectConversation) {
+                $messages = CounselorMessage::where('student_id', $studentId)
+                    ->where('counselor_id', $counselorId)
                     ->with(['sender'])
                     ->orderBy('created_at', 'asc')
                     ->get();
@@ -430,18 +583,19 @@ class CounselorController extends Controller
         try {
             $counselorId = Auth::id();
 
-            // CHECK: Does this counselor have a CONFIRMED appointment with this student?
             $hasConfirmedAppointment = User::whereKey($studentId)->where('role', 'student')->exists()
                 && $this->hasMessagingAppointmentAccess((int) $studentId, (int) $counselorId);
+            $hasDirectConversation = Auth::user()->isAdmin()
+                && $this->hasStudentInitiatedAdminConversation((int) $studentId, (int) $counselorId);
 
-            if (!$hasConfirmedAppointment) {
+            if (!$hasConfirmedAppointment && !$hasDirectConversation) {
                 if ($request->expectsJson() || $request->header('Accept') === 'application/json') {
                     return response()->json([
                         'success' => false,
-                        'message' => 'You must have a confirmed appointment with this student before messaging.'
+                        'message' => 'The student must start a conversation or have a confirmed appointment before you can reply.'
                     ], 403);
                 }
-                return back()->withErrors(['error' => 'You must have a confirmed appointment with this student before messaging.']);
+                return back()->withErrors(['error' => 'The student must start a conversation or have a confirmed appointment before you can reply.']);
             }
 
             // DIAGNOSTIC: Log upload details
@@ -615,10 +769,17 @@ class CounselorController extends Controller
     {
         $counselorId = (int) Auth::id();
         $students = User::where('role', 'student')
-            ->whereHas('appointments', fn ($query) => $query
-                ->where('counselor_id', $counselorId)
-                ->where('status', 'confirmed')
-                ->whereNull('session_outcome'))
+            ->where(function ($query) use ($counselorId) {
+                $query->whereHas('appointments', fn ($appointments) => $appointments
+                    ->where('counselor_id', $counselorId)
+                    ->where('status', 'confirmed')
+                    ->whereNull('session_outcome'));
+                if (Auth::user()->isAdmin()) {
+                    $query->orWhereHas('receivedMessages', fn ($messages) => $messages
+                        ->where('counselor_id', $counselorId)
+                        ->whereColumn('sender_id', 'users.id'));
+                }
+            })
             ->select('id', 'name', 'student_id', 'email', 'created_at')
             ->orderBy('name')
             ->get();
@@ -634,9 +795,15 @@ class CounselorController extends Controller
     public function apiGetStudentMessages($studentId)
     {
         $counselorId = Auth::id();
+        $hasMessagingAppointment = $this->hasMessagingAppointmentAccess((int) $studentId, (int) $counselorId);
 
-        abort_unless(User::whereKey($studentId)->where('role', 'student')->exists() && $this->hasAppointmentHistory((int) $studentId, (int) $counselorId), 403,
+        $hasDirectConversation = Auth::user()->isAdmin()
+            && $this->hasStudentInitiatedAdminConversation((int) $studentId, (int) $counselorId);
+        abort_unless(User::whereKey($studentId)->where('role', 'student')->exists()
+            && ($this->hasAppointmentHistory((int) $studentId, (int) $counselorId) || $hasDirectConversation), 403,
             'An authorized appointment is required to access this conversation.');
+
+        $this->auditSensitiveStudentAccess((int) $studentId, 'counselor_conversation_api');
 
         // Load messages
         $messages = CounselorMessage::where('student_id', $studentId)
@@ -704,7 +871,11 @@ class CounselorController extends Controller
         return response()->json([
             'messages' => $messages->toArray(),  // Keep for backward compatibility
             'calls' => $calls->toArray(),        // New: separate calls
-            'timeline' => $timeline              // New: merged timeline
+            'timeline' => $timeline,              // New: merged timeline
+            'can_send' => $hasMessagingAppointment || $hasDirectConversation,
+            'can_call' => app(AppointmentLifecycleService::class)
+                ->findCallableAppointment((int) $counselorId, (int) $studentId) !== null,
+            'read_only_message' => 'This conversation is read-only because the appointment’s messaging window has ended or an outcome has been recorded.',
         ]);
     }
 
@@ -959,11 +1130,9 @@ class CounselorController extends Controller
     {
         $notification = \App\Models\Notification::where('id', $id)
             ->where('user_id', Auth::id())
-            ->first();
+            ->firstOrFail();
 
-        if ($notification) {
-            $notification->delete();
-        }
+        $notification->delete();
 
         return response()->json(['success' => true]);
     }
@@ -1097,6 +1266,15 @@ class CounselorController extends Controller
             })
             ->exists();
     }
+
+    private function hasStudentInitiatedAdminConversation(int $studentId, int $adminId): bool
+    {
+        return CounselorMessage::where('student_id', $studentId)
+            ->where('counselor_id', $adminId)
+            ->where('sender_id', $studentId)
+            ->exists();
+    }
+
     private function hasConfirmedAppointment(int $studentId, int $counselorId): bool
     {
         return Appointment::where('student_id', $studentId)
@@ -1118,6 +1296,17 @@ class CounselorController extends Controller
             && app(PrivacyService::class)->canShareWithCounselor($studentId);
     }
 
+    /** Record sensitive reads without copying message, journal, or emotion content to logs. */
+    private function auditSensitiveStudentAccess(int $studentId, string $resource): void
+    {
+        Log::info('Authorized sensitive student record access', [
+            'actor_user_id' => (int) Auth::id(),
+            'subject_user_id' => $studentId,
+            'resource' => $resource,
+            'route' => request()->route()?->getName() ?? 'unmatched',
+        ]);
+    }
+
     /**
      * Safely stream confidential counseling chat attachments to authorized participants.
      */
@@ -1129,12 +1318,17 @@ class CounselorController extends Controller
         $message = CounselorMessage::findOrFail($messageId);
         abort_if($message->isUnsent(), 404, 'Attachment is no longer available.');
 
-        $isAuthorized = (int) $message->student_id === (int) $user->id
-            || (int) $message->counselor_id === (int) $user->id
-            || (int) $message->sender_id === (int) $user->id
-            || $user->isAdmin();
+        $isStudentParticipant = $user->isStudent()
+            && (int) $message->student_id === (int) $user->id;
+        $isAuthorizedGuidanceParticipant = $user->canAccessGuidanceWorkspace()
+            && (int) $message->counselor_id === (int) $user->id
+            && ($this->hasAppointmentHistory((int) $message->student_id, (int) $user->id)
+                || ($user->isAdmin() && $this->hasStudentInitiatedAdminConversation((int) $message->student_id, (int) $user->id)));
+        $isAuthorized = $isStudentParticipant || $isAuthorizedGuidanceParticipant;
 
         abort_unless($isAuthorized, 403, 'Unauthorized to access this attachment.');
+
+        $this->auditSensitiveStudentAccess((int) $message->student_id, 'counselor_chat_attachment');
 
         $path = $message->attachment_path;
         abort_unless($path, 404, 'Attachment path not recorded.');

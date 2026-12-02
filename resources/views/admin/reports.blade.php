@@ -3,30 +3,21 @@
 @section('title', 'Emotional Analytics · MAGIREM AI')
 
 @section('content')
+@include('admin.partials.workspace-polish')
 <style>
 .admin-reports,
 .admin-reports *,
 .admin-reports *::before,
 .admin-reports *::after { box-sizing:border-box; }
-
 .admin-reports {
     --forest:#103F32;
-    --forest-2:#174F3F;
     --emerald:#236B55;
     --mint:#E6F1EB;
     --ivory:#F8FAF7;
     --gold:#F4C84E;
     --text:#263A33;
-    --muted:#71837A;
-    --soft:#91A098;
-    --line:rgba(16,63,50,.10);
-    --danger:#B95E57;
-    --danger-bg:#FFF2F0;
-    --warning:#C18B2F;
-    --warning-bg:#FFF8E8;
-    --blue:#4B7E8F;
-    --blue-bg:#EDF5F7;
-
+    --muted:#526D60;
+    --line:rgba(16,63,50,.12);
     width:100%;
     max-width:1480px;
     margin:0 auto;
@@ -34,969 +25,660 @@
     color:var(--text);
     font-family:Inter,"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
 }
-
-.ar-head {
-    display:flex;
-    align-items:flex-end;
-    justify-content:space-between;
-    gap:22px;
-    margin-bottom:16px;
-}
-.ar-eyebrow {
-    display:inline-flex;
-    align-items:center;
-    gap:9px;
-    margin-bottom:8px;
-    color:var(--emerald);
-    font-size:10px;
-    font-weight:850;
-    letter-spacing:.14em;
-    text-transform:uppercase;
-}
-.ar-eyebrow::before {
-    content:"";
-    width:20px;
-    height:2px;
-    border-radius:999px;
-    background:var(--gold);
-}
-.ar-head h1 {
-    margin:0;
-    color:var(--forest);
-    font-size:clamp(34px,3.2vw,48px);
-    line-height:1;
-    letter-spacing:-.045em;
-    font-weight:850;
-}
-.ar-head p {
-    max-width:760px;
-    margin:10px 0 0;
-    color:var(--muted);
-    font-size:11px;
-    line-height:1.6;
-}
-.ar-scope {
-    min-width:180px;
-    padding:12px 14px;
-    border:1px solid var(--line);
-    border-radius:13px;
-    background:#fff;
-}
-.ar-scope strong {
-    display:block;
-    color:var(--forest);
-    font-size:9px;
-}
-.ar-scope span {
-    display:block;
-    margin-top:4px;
-    color:var(--muted);
-    font-size:7.4px;
-}
-
-.ar-stats {
-    display:grid;
-    grid-template-columns:repeat(3,minmax(0,1fr));
-    gap:9px;
-    margin-bottom:12px;
-}
-.ar-stat {
-    min-width:0;
-    display:flex;
-    align-items:center;
-    gap:11px;
-    padding:14px;
-    border:1px solid var(--line);
-    border-radius:14px;
-    background:#fff;
-}
-.ar-stat-icon {
-    width:35px;
-    height:35px;
-    flex:0 0 35px;
-    display:grid;
-    place-items:center;
-    border-radius:10px;
-    background:var(--mint);
-    color:var(--forest);
-}
-.ar-stat-icon.blue { background:var(--blue-bg); color:var(--blue); }
-.ar-stat-icon.gold { background:var(--warning-bg); color:var(--warning); }
-.ar-stat-icon svg { width:16px; height:16px; }
-.ar-stat-copy { min-width:0; }
-.ar-stat-copy span {
-    display:block;
-    color:var(--muted);
-    font-size:7.4px;
-    font-weight:750;
-}
-.ar-stat-copy strong {
-    display:block;
-    margin-top:4px;
-    overflow:hidden;
-    color:var(--forest);
-    font-size:22px;
-    line-height:1;
-    letter-spacing:-.03em;
-    white-space:nowrap;
-    text-overflow:ellipsis;
-}
-.ar-stat-copy small {
-    display:block;
-    margin-top:4px;
-    color:var(--muted);
-    font-size:7px;
-}
-.ar-trend-up { color:#2F8767!important; }
-.ar-trend-down { color:var(--danger)!important; }
-.ar-trend-neutral { color:#71847d!important; }
-
-.ar-tabs {
-    position:sticky;
-    top:0;
-    z-index:20;
-    display:flex;
-    gap:5px;
-    padding:5px;
-    margin-bottom:12px;
-    border:1px solid var(--line);
-    border-radius:13px;
-    background:rgba(255,255,255,.94);
-    backdrop-filter:blur(14px);
-    box-shadow:0 8px 24px rgba(16,63,50,.035);
-}
-.ar-tab {
-    flex:1;
-    min-height:40px;
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    gap:7px;
-    border:0;
-    border-radius:9px;
-    background:transparent;
-    color:var(--muted);
-    font:inherit;
-    font-size:8.5px;
-    font-weight:820;
-    cursor:pointer;
-}
-.ar-tab svg { width:14px; height:14px; }
-.ar-tab:hover { background:var(--ivory); color:var(--forest); }
-.ar-tab.active { background:var(--mint); color:var(--forest); }
-
-.ar-panel { display:none; }
-.ar-panel.active { display:block; animation:arFade .18s ease; }
-@keyframes arFade {
-    from { opacity:0; transform:translateY(4px); }
-    to { opacity:1; transform:none; }
-}
-
-.ar-intro {
-    display:flex;
-    align-items:flex-start;
-    justify-content:space-between;
-    gap:16px;
-    margin-bottom:10px;
-    padding:12px 14px;
-    border:1px solid var(--line);
-    border-radius:12px;
-    background:var(--ivory);
-}
-.ar-intro strong {
-    color:var(--forest);
-    font-size:9.5px;
-}
-.ar-intro p {
-    max-width:760px;
-    margin:4px 0 0;
-    color:var(--muted);
-    font-size:7.7px;
-    line-height:1.55;
-}
-.ar-pill {
-    min-height:24px;
-    display:inline-flex;
-    align-items:center;
-    padding:0 8px;
-    border-radius:999px;
-    background:#fff;
-    color:var(--emerald);
-    font-size:6.8px;
-    font-weight:850;
-    white-space:nowrap;
-}
-
-.ar-grid-two {
-    display:grid;
-    grid-template-columns:repeat(2,minmax(0,1fr));
-    gap:10px;
-}
-.ar-chart {
-    min-width:0;
-    padding:13px;
-    border:1px solid var(--line);
-    border-radius:14px;
-    background:#fff;
-}
-.ar-chart.large { grid-column:1 / -1; }
-.ar-chart h2 {
-    margin:0;
-    color:var(--forest);
-    font-size:9.5px;
-    font-weight:830;
-}
-.ar-chart p {
-    margin:4px 0 9px;
-    color:var(--muted);
-    font-size:7.2px;
-}
-.ar-chart-wrap {
-    position:relative;
-    height:280px;
-}
-.ar-chart.large .ar-chart-wrap { height:320px; }
-
-.ar-distribution-grid {
-    display:grid;
-    grid-template-columns:minmax(0,1.1fr) minmax(300px,.9fr);
-    gap:10px;
-}
-.ar-emotion-list {
-    display:grid;
-    gap:7px;
-}
-.ar-emotion-row {
-    display:grid;
-    grid-template-columns:minmax(0,1fr) auto;
-    gap:9px;
-    align-items:center;
-    padding:10px 11px;
-    border:1px solid var(--line);
-    border-radius:10px;
-    background:var(--ivory);
-}
-.ar-emotion-row strong {
-    color:var(--forest);
-    font-size:8.4px;
-    text-transform:capitalize;
-}
-.ar-emotion-row span {
-    color:var(--muted);
-    font-size:7.2px;
-}
-.ar-emotion-count {
-    min-width:34px;
-    height:27px;
-    display:grid;
-    place-items:center;
-    border-radius:8px;
-    background:var(--mint);
-    color:var(--forest)!important;
-    font-size:8px!important;
-    font-weight:850;
-}
-
-.ar-risk-grid {
-    display:grid;
-    grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
-    gap:9px;
-}
-.ar-risk {
-    padding:14px;
-    border:1px solid var(--line);
-    border-radius:12px;
-    background:#fff;
-}
-.ar-risk.danger { border-top:3px solid var(--danger); }
-.ar-risk.warning { border-top:3px solid var(--warning); }
-.ar-risk.safe { border-top:3px solid #2F8767; }
-.ar-risk span {
-    color:var(--muted);
-    font-size:7px;
-    text-transform:uppercase;
-    letter-spacing:.06em;
-}
-.ar-risk strong {
-    display:block;
-    margin-top:7px;
-    color:var(--forest);
-    font-size:26px;
-    line-height:1;
-    letter-spacing:-.04em;
-}
-.ar-risk p {
-    margin:5px 0 0;
-    color:var(--muted);
-    font-size:7.5px;
-}
-
-.ar-student-list {
-    display:grid;
-    gap:7px;
-}
-.ar-student {
-    display:grid;
-    grid-template-columns:38px minmax(0,1fr) auto;
-    gap:10px;
-    align-items:center;
-    padding:10px 11px;
-    border:1px solid var(--line);
-    border-radius:11px;
-    background:#fff;
-}
-.ar-student-avatar {
-    width:38px;
-    height:38px;
-    display:grid;
-    place-items:center;
-    border-radius:10px;
-    background:var(--mint);
-    color:var(--forest);
-    font-size:10px;
-    font-weight:850;
-}
-.ar-student-copy {
-    min-width:0;
-}
-.ar-student-copy strong,
-.ar-student-copy span {
-    display:block;
-    overflow:hidden;
-    white-space:nowrap;
-    text-overflow:ellipsis;
-}
-.ar-student-copy strong {
-    color:var(--forest);
-    font-size:8.6px;
-}
-.ar-student-copy span {
-    max-width:360px;
-    margin-top:2px;
-    color:var(--muted);
-    font-size:7.2px;
-}
-.ar-student-count {
-    min-width:70px;
-    padding:8px 10px;
-    border-radius:9px;
-    background:var(--ivory);
-    text-align:center;
-}
-.ar-student-count strong {
-    display:block;
-    color:var(--forest);
-    font-size:15px;
-}
-.ar-student-count span {
-    display:block;
-    margin-top:2px;
-    color:var(--muted);
-    font-size:6.5px;
-}
-.ar-empty {
-    padding:54px 20px;
-    border:1px solid var(--line);
-    border-radius:14px;
-    background:#fff;
-    color:var(--muted);
-    text-align:center;
-    font-size:8px;
-}
-.ar-empty strong {
-    display:block;
-    margin-bottom:5px;
-    color:var(--forest);
-    font-size:10px;
-}
-.ar-taxonomy-note {
-    display:flex;
-    flex-wrap:wrap;
-    align-items:center;
-    justify-content:space-between;
-    gap:8px;
-    margin:0 0 12px;
-    padding:10px 12px;
-    border:1px solid rgba(35,107,85,.12);
-    border-radius:11px;
-    background:var(--ivory);
-    color:var(--muted);
-    font-size:8px;
-    line-height:1.5;
-}
+.ar-head { display:flex; align-items:flex-end; justify-content:space-between; gap:22px; margin-bottom:16px; }
+.ar-eyebrow { display:inline-flex; align-items:center; gap:9px; margin-bottom:8px; color:var(--emerald); font-size:11px; font-weight:800; letter-spacing:.12em; text-transform:uppercase; }
+.ar-eyebrow::before { content:""; width:20px; height:2px; border-radius:999px; background:var(--gold); }
+.ar-head h1 { margin:0; color:var(--forest); font-size:clamp(28px,3vw,42px); line-height:1.12; letter-spacing:-.03em; font-weight:800; }
+.ar-head p { max-width:720px; margin:9px 0 0; color:var(--muted); font-size:14px; line-height:1.55; }
+.ar-scope { min-width:190px; padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:#fff; }
+.ar-scope strong,.ar-scope span { display:block; }
+.ar-scope strong { color:var(--forest); font-size:12px; }
+.ar-scope span { margin-top:4px; color:var(--muted); font-size:12px; }
+.ar-taxonomy-note { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 14px; padding:11px 13px; border:1px solid var(--line); border-radius:10px; background:var(--ivory); color:var(--muted); font-size:13px; line-height:1.5; }
 .ar-taxonomy-note strong { color:var(--forest); }
-.ar-period-filter { display:inline-flex; align-items:center; gap:6px; color:var(--muted); font-size:8px; }
-.ar-period-filter select { min-height:27px; padding:4px 8px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--forest); font:inherit; font-weight:750; }
-.ar-category-grid {
-    display:grid;
-    grid-template-columns:repeat(4,minmax(0,1fr));
-    gap:8px;
-    margin-bottom:14px;
+.ar-tabs { display:flex; gap:6px; padding:5px; margin:0 0 16px; border:1px solid var(--line); border-radius:12px; background:#fff; }
+.ar-tab { flex:1; min-height:44px; display:flex; align-items:center; justify-content:center; gap:8px; padding:7px 10px; border:0; border-radius:8px; background:transparent; color:var(--muted); font:inherit; font-size:14px; font-weight:750; cursor:pointer; }
+.ar-tab svg { width:17px; height:17px; flex:none; }
+.ar-tab.active { background:var(--mint); color:var(--forest); }
+.ar-tab:focus-visible,.ar-filter-toolbar :is(button,a,select):focus-visible,.ar-emotion-search input:focus-visible,.ar-selector input:focus-visible,.ar-methodology summary:focus-visible,.ar-chart-data summary:focus-visible { outline:3px solid #C99830; outline-offset:2px; }
+.ar-panel { display:none; }
+.ar-panel.active { display:block; }
+.ar-report-stack { display:grid; gap:14px; }
+.ar-intro { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; margin-bottom:0; padding:13px 15px; border:1px solid var(--line); border-radius:11px; background:var(--ivory); }
+.ar-intro strong { color:var(--forest); font-size:17px; }
+.ar-intro p { max-width:760px; margin:5px 0 0; color:var(--muted); font-size:13px; line-height:1.5; }
+.ar-pill,.ar-chart-label { flex:none; display:inline-flex; align-items:center; min-height:27px; padding:4px 9px; border-radius:999px; background:#eaf3ed; color:#185c46; font-size:12px; font-weight:750; }
+.ar-filter-toolbar { display:grid; grid-template-columns:repeat(3,minmax(150px,1fr)) auto auto; align-items:end; gap:10px; padding:13px; border:1px solid var(--line); border-radius:11px; background:#fff; }
+.ar-filter-field { display:grid; gap:5px; min-width:0; color:var(--forest); font-size:12px; font-weight:750; }
+.ar-filter-field select { width:100%; min-width:0; min-height:42px; padding:8px 10px; border:1px solid #9AADA3; border-radius:8px; background:#fff; color:var(--text); font:inherit; font-size:14px; }
+.ar-filter-toolbar button,.ar-filter-toolbar a { min-height:42px; display:inline-flex; align-items:center; justify-content:center; padding:8px 12px; border:1px solid var(--emerald); border-radius:8px; background:var(--emerald); color:#fff; font:inherit; font-size:13px; font-weight:750; text-decoration:none; white-space:nowrap; }
+.ar-filter-toolbar a { background:#fff; color:var(--forest); }
+.ar-report-note { margin:0; color:var(--muted); font-size:12px; line-height:1.5; }
+.ar-unified-grid { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(300px,.85fr); gap:14px; align-items:start; }
+.ar-chart { min-width:0; padding:14px; border:1px solid var(--line); border-radius:12px; background:#fff; }
+.ar-chart h2 { margin:0; color:var(--forest); font-size:17px; line-height:1.25; }
+.ar-chart p { margin:5px 0 10px; color:var(--muted); font-size:13px; line-height:1.5; }
+.ar-chart-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.ar-chart-wrap { position:relative; height:330px; }
+.ar-hint { min-height:20px; margin:8px 0!important; color:var(--muted); font-size:12px!important; }
+.ar-emotion-search { display:grid; gap:6px; margin:11px 0 7px; color:var(--forest); font-size:13px; font-weight:750; }
+.ar-emotion-search input { width:100%; min-height:42px; padding:8px 10px; border:1px solid #9AADA3; border-radius:8px; background:#fff; color:var(--text); font:inherit; font-size:14px; }
+.ar-selector { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:5px; max-height:220px; overflow:auto; overscroll-behavior:contain; padding:6px; border:1px solid var(--line); border-radius:9px; }
+.ar-selector label { display:flex; align-items:center; gap:8px; min-height:36px; padding:5px 7px; border-radius:7px; color:var(--text); font-size:13px; cursor:pointer; }
+.ar-selector label[hidden],.ar-unified-bar[hidden] { display:none; }
+.ar-selector input { width:17px; height:17px; flex:none; accent-color:var(--emerald); }
+.ar-live-note { min-height:20px; margin:6px 0 0; color:var(--muted); font-size:12px; }
+.ar-chart-data { margin-top:12px; border-top:1px solid var(--line); }
+.ar-chart-data summary,.ar-methodology summary { min-height:44px; display:flex; align-items:center; color:var(--forest); font-size:13px; font-weight:750; cursor:pointer; }
+.ar-table-scroll { overflow-x:auto; overscroll-behavior-inline:contain; }
+.ar-data-table { width:100%; border-collapse:collapse; color:#304D40; font-size:12px; text-align:start; }
+.ar-data-table th,.ar-data-table td { padding:8px 9px; border-bottom:1px solid var(--line); white-space:nowrap; }
+.ar-data-table th { color:#406052; font-weight:750; }
+.ar-data-table caption { padding:4px 0 9px; color:var(--muted); text-align:start; }
+.ar-bars { display:grid; gap:7px; }
+.ar-unified-bar { display:grid; gap:5px; padding:9px 10px; border:1px solid var(--line); border-radius:9px; background:#fff; }
+.ar-bar-head { display:flex; align-items:center; justify-content:space-between; gap:10px; color:var(--text); font-size:13px; }
+.ar-bar-head strong { min-width:0; overflow-wrap:anywhere; color:var(--forest); }
+.ar-bar-value { flex:none; color:var(--forest); font-weight:800; font-variant-numeric:tabular-nums; }
+.ar-bar-track { height:7px; overflow:hidden; border-radius:999px; background:#edf2ee; }
+.ar-bar-track span { display:block; height:100%; border-radius:inherit; }
+.ar-state { color:var(--muted); font-size:12px; }
+.ar-state.withheld { color:#80520E; }
+.ar-data-state { margin:8px 0; padding:12px; border:1px solid var(--line); border-radius:9px; background:var(--ivory); color:var(--muted); font-size:13px; line-height:1.5; }
+.ar-data-state strong { display:block; color:var(--forest); }
+.ar-methodology { padding:12px 14px; border:1px solid var(--line); border-radius:11px; background:#fff; }
+.ar-methodology p,.ar-methodology li { color:var(--muted); font-size:13px; line-height:1.55; }
+.ar-methodology ul { padding-inline-start:22px; }
+.ar-native-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:7px; margin:8px 0; }
+.ar-native-row { padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--ivory); color:var(--forest); font-size:12px; }
+.ar-native-details { margin-top:8px; }
+.ar-native-details summary { min-height:42px; display:flex; align-items:center; color:var(--forest); font-size:13px; font-weight:750; cursor:pointer; }
+.ar-risk-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:9px; }
+.ar-risk { padding:14px; border:1px solid var(--line); border-top:3px solid #2F8767; border-radius:11px; background:#fff; }
+.ar-risk span { color:var(--muted); font-size:12px; letter-spacing:.04em; text-transform:uppercase; }
+.ar-risk strong { display:block; margin-top:7px; color:var(--forest); font-size:24px; line-height:1.15; font-variant-numeric:tabular-nums; }
+.ar-risk p { margin:5px 0 0; color:var(--muted); font-size:12px; }
+.ar-empty { padding:26px 18px; border:1px solid var(--line); border-radius:11px; background:#fff; color:var(--muted); text-align:center; font-size:13px; }
+.ar-empty strong { display:block; margin-bottom:5px; color:var(--forest); font-size:15px; }
+.ar-engagement-chart { max-width:960px; }
+.ar-engagement-chart .ar-chart-wrap { height:300px; }
+.ar-panel[hidden] { display:none!important; }
+@media (hover:hover) {
+    .ar-tab:hover { background:var(--ivory); color:var(--forest); }
+    .ar-selector label:hover { background:var(--ivory); }
+    .ar-filter-toolbar a:hover { background:var(--ivory); }
 }
-.ar-category-card {
-    width:100%;
-    padding:11px;
-    border:1px solid var(--line);
-    border-radius:12px;
-    background:#fff;
-    color:var(--text);
-    text-align:left;
-    cursor:pointer;
-    transition:border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+@media (max-width:950px) {
+    .ar-unified-grid { grid-template-columns:1fr; }
+    .ar-filter-toolbar { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
-.ar-category-card:hover,
-.ar-category-card:focus-visible,
-.ar-category-card.active {
-    border-color:rgba(35,107,85,.35);
-    box-shadow:0 7px 16px rgba(16,63,50,.08);
-    outline:none;
-    transform:translateY(-1px);
-}
-.ar-category-card strong { display:block; color:var(--forest); font-size:9px; line-height:1.25; }
-.ar-category-card small { display:block; margin-top:5px; color:var(--muted); font-size:7px; }
-.ar-category-card .ar-category-count { display:block; margin-top:8px; color:var(--emerald); font-size:19px; font-weight:850; letter-spacing:-.03em; }
-.ar-drilldown { margin:0 0 14px; padding:13px; border:1px solid var(--line); border-radius:13px; background:var(--ivory); }
-.ar-drilldown[hidden] { display:none; }
-.ar-drilldown-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:9px; }
-.ar-drilldown-head strong { color:var(--forest); font-size:10px; }
-.ar-drilldown-head button { border:0; background:transparent; color:var(--emerald); font:inherit; font-size:8px; font-weight:800; cursor:pointer; }
-.ar-drilldown-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
-.ar-drilldown-row { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 9px; border-radius:9px; background:#fff; color:var(--muted); font-size:8px; }
-.ar-drilldown-row strong { color:var(--forest); font-size:9px; }
-
-@media(max-width:1000px) {
-    .ar-distribution-grid,
-    .ar-grid-two { grid-template-columns:1fr; }
-    .ar-chart.large { grid-column:auto; }
-}
-@media(max-width:760px) {
-    .admin-reports { padding-inline:12px; }
-    .ar-head { align-items:flex-start; flex-direction:column; }
+@media (max-width:620px) {
+    .admin-reports { padding:16px 14px 30px; }
+    .ar-head { align-items:flex-start; flex-direction:column; gap:12px; }
     .ar-scope { width:100%; }
-    .ar-stats { grid-template-columns:1fr; }
-    .ar-tabs { overflow-x:auto; }
-    .ar-tab { min-width:125px; }
+    .ar-tabs { display:grid; grid-template-columns:1fr; }
+    .ar-tab { justify-content:flex-start; min-height:44px; }
+    .ar-filter-toolbar { grid-template-columns:1fr; }
+    .ar-filter-toolbar :is(button,a) { width:100%; }
     .ar-intro { flex-direction:column; }
-    .ar-category-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
-    .ar-drilldown-list { grid-template-columns:1fr; }
-}
-</style>
-@include('admin.partials.workspace-polish')
-
-<style>
-/* Clear chart interactions share the existing admin palette and do not change data. */
-.admin-reports .ar-chart-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
-.admin-reports .ar-chart-label { flex:none; padding:5px 9px; border-radius:999px; background:#eaf3ed; color:#185c46; font-size:11px; font-weight:750; }
-.admin-reports .ar-chart-hint { color:#526d60; font-size:12px; line-height:1.5; }
-.admin-reports .ar-legend { display:flex; flex-wrap:wrap; gap:7px; margin:12px 0 4px; }
-.admin-reports .ar-legend-button { display:inline-flex; align-items:center; gap:7px; min-height:36px; padding:7px 10px; border:1px solid #d5e3d9; border-radius:10px; background:#f5f9f5; color:#234c3e; font:inherit; font-size:12px; font-weight:700; text-align:left; cursor:pointer; transition:background .18s ease, border-color .18s ease, opacity .18s ease; }
-.admin-reports .ar-legend-button[aria-pressed="false"] { background:#fff; border-color:#e0e7e1; color:#596f63; opacity:.72; }
-.admin-reports .ar-legend-button:disabled { cursor:not-allowed; opacity:.55; }
-.admin-reports .ar-legend-swatch { width:15px; height:15px; flex:none; border:2px solid var(--series-color, #236b55); border-radius:50%; background:var(--series-color, #236b55); }
-.admin-reports .ar-legend-button[aria-pressed="false"] .ar-legend-swatch { background:transparent; }
-.admin-reports .ar-chart-data { margin-top:14px; border-top:1px solid var(--line); }
-.admin-reports .ar-chart-data summary { min-height:44px; display:flex; align-items:center; gap:8px; color:var(--forest-2); font-size:12px; font-weight:750; cursor:pointer; }
-.admin-reports .ar-chart-data summary::before { content:'+'; font-size:19px; line-height:1; }
-.admin-reports .ar-chart-data[open] summary::before { content:'−'; }
-.admin-reports .ar-table-scroll { overflow-x:auto; overscroll-behavior-inline:contain; }
-.admin-reports .ar-data-table { width:100%; border-collapse:collapse; color:#304d40; font-size:12px; text-align:left; }
-.admin-reports .ar-data-table th, .admin-reports .ar-data-table td { padding:9px 10px; border-bottom:1px solid var(--line); white-space:nowrap; }
-.admin-reports .ar-data-table th { color:#406052; font-weight:750; }
-.admin-reports .ar-data-table caption { padding:4px 0 10px; color:#526d60; text-align:left; }
-.admin-reports :is(.ar-legend-button, .ar-chart-data summary):focus-visible { outline:3px solid #c99830; outline-offset:3px; }
-@media (prefers-reduced-motion:reduce) { .admin-reports .ar-legend-button { transition:none; } }
-/* Mobile-only report bento; the desktop layout and report data stay unchanged. */
-@media (max-width:700px) {
-    .admin-reports { padding:18px 14px 32px; }
-    .admin-reports .ar-head { gap:12px; margin-bottom:14px; }
-    .admin-reports .ar-head h1 { font-size:clamp(26px,7.2vw,32px); line-height:1.08; }
-    .admin-reports .ar-head p { margin-top:6px; font-size:12px; line-height:1.5; }
-    .admin-reports .ar-scope { padding:10px 12px; border-radius:12px; }
-    .admin-reports .ar-scope strong { font-size:12px; }
-    .admin-reports .ar-scope span { margin-top:2px; font-size:11px; }
-    .admin-reports .ar-stats { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-bottom:14px; }
-    .admin-reports .ar-stat { align-items:flex-start; gap:9px; padding:12px; border-radius:14px; }
-    .admin-reports .ar-stat:last-child { grid-column:1 / -1; }
-    .admin-reports .ar-stat-icon { width:32px; height:32px; flex-basis:32px; border-radius:9px; }
-    .admin-reports .ar-stat-copy span, .admin-reports .ar-stat-copy small { font-size:11px; line-height:1.4; overflow-wrap:anywhere; }
-    .admin-reports .ar-stat-copy strong { font-size:21px; line-height:1.1; white-space:normal; overflow-wrap:anywhere; }
-    .admin-reports .ar-tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; overflow:visible; margin-bottom:14px; }
-    .admin-reports .ar-tab { min-width:0; min-height:44px; padding:0 8px; font-size:12px; }
-    .admin-reports .ar-intro { gap:8px; padding:12px 14px; margin-bottom:12px; }
-    .admin-reports .ar-chart { padding:14px; }
-    .admin-reports .ar-chart.large .ar-chart-wrap { height:260px; }
-    .admin-reports .ar-legend-button { min-height:44px; }
-    .admin-reports .ar-chart-head { align-items:flex-start; }
-    .admin-reports .ar-category-grid { gap:8px; }
-    .admin-reports .ar-category-card { min-height:96px; padding:12px; }
-}
-@media (max-width:340px) {
-    .admin-reports .ar-stat { flex-direction:column; }
-    .admin-reports .ar-stat:last-child { flex-direction:row; }
+    .ar-unified-chart .ar-chart-wrap { height:270px; }
+    .ar-selector { grid-template-columns:1fr; max-height:190px; }
+    .ar-chart-head { align-items:flex-start; }
 }
 </style>
 
+@php
+    $nativeMethodologyLabels = array_values(array_filter((array) config('emotion_taxonomy.goemotions.labels', []), 'is_string'));
+    $nativeMethodologyLabels = array_values(array_filter((array) config('emotion_taxonomy.goemotions.labels', []), 'is_string'));
+    $maxUnifiedCount = max(1, (int) $unified_distribution->where('state', 'count')->max('count'));
+    $reportPeriodText = 'Last '.$categoryPeriod.' days';
+@endphp
 <div class="admin-reports">
     <header class="ar-head">
         <div>
             <span class="ar-eyebrow">Wellbeing intelligence</span>
-            <h1>Analytics & reports</h1>
-            <p>Explore emotional trends, distribution, risk-level aggregates, and journal activity.</p>
+            <h1>Analytics &amp; reports</h1>
+            <p>Consent-scoped, non-diagnostic emotional analytics. Reports contain no private conversation text or student identities.</p>
         </div>
-
         <aside class="ar-scope">
             <strong>Current reporting scope</strong>
-            <span>System wellbeing dataset</span>
+            <span>Aggregated, privacy-protected data</span>
         </aside>
     </header>
 
-    <section class="ar-stats">
-        <article class="ar-stat">
-            <span class="ar-stat-icon blue">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-            </span>
-            <span class="ar-stat-copy">
-                <span>This week</span>
-                <strong>{{ $thisWeekCount }}</strong>
-                @if($weeklyChange !== null)
-                    <small class="{{ $weeklyChange >= 0 ? 'ar-trend-up' : 'ar-trend-down' }}">{{ abs($weeklyChange) }}% {{ $weeklyChange >= 0 ? 'increase' : 'decrease' }} vs last week</small>
-                @else
-                    <small class="ar-trend-neutral">Not enough prior-week data</small>
-                @endif
-            </span>
-        </article>
+    <p class="ar-taxonomy-note" role="note"><strong>Reading these reports:</strong> 0 is a true zero; Withheld is suppressed for privacy; Unavailable means source data is absent; Abstained means no accepted primary classification. The {{ $reportPrivacyMinimum }}-distinct-student minimum and complementary suppression remain in effect.</p>
 
-        <article class="ar-stat">
-            <span class="ar-stat-icon">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 10h.01M16 10h.01M9 15a4 4 0 006 0M12 21a9 9 0 100-18 9 9 0 000 18z"/></svg>
-            </span>
-            <span class="ar-stat-copy">
-                <span>Classified messages</span>
-                <strong>{{ $classifiedTotal }}</strong>
-                <small>{{ $classifiedTotal }} of {{ $analyticsTotal }} consented entries have taxonomy metadata</small>
-            </span>
-        </article>
-
-        <article class="ar-stat">
-            <span class="ar-stat-icon gold">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-            </span>
-            <span class="ar-stat-copy">
-                <span>Most common category</span>
-                <strong>{{ $mostFrequentCategory['label'] ?? 'N/A' }}</strong>
-                <small>
-                    @if($mostFrequentCategory)
-                        {{ $mostFrequentCategory['percentage'] }}% of classified messages
-                    @else
-                        Not enough classified data
-                    @endif
-                </small>
-            </span>
-        </article>
-    </section>
-
-    <nav class="ar-tabs" aria-label="Analytics report sections">
-        <button type="button" class="ar-tab active" data-report-tab="trends" aria-pressed="true">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 19l5-5 4 4 7-9"/></svg>
-            Trends
+    <nav class="ar-tabs" aria-label="Report sections">
+        <button type="button" class="ar-tab active" data-report-tab="emotional" aria-controls="report-emotional" aria-pressed="true">
+            <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M11 3a9 9 0 109 9h-9V3zm4 0v5h5a9 9 0 00-5-5z"/></svg>Emotional Analytics
         </button>
-        <button type="button" class="ar-tab" data-report-tab="distribution" aria-pressed="false">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M11 3a9 9 0 109 9h-9V3zm4 0v5h5a9 9 0 00-5-5z"/></svg>
-            Distribution
+        <button type="button" class="ar-tab" data-report-tab="guidance" aria-controls="report-guidance" aria-pressed="false">
+            <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 9v3m0 4h.01M10.3 4.4L2.9 17.2A2 2 0 004.6 20h14.8a2 2 0 001.7-2.8L13.7 4.4a2 2 0 00-3.4 0z"/></svg>Guidance Operations
         </button>
-        <button type="button" class="ar-tab" data-report-tab="risk" aria-pressed="false">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 9v3m0 4h.01M10.3 4.4L2.9 17.2A2 2 0 004.6 20h14.8a2 2 0 001.7-2.8L13.7 4.4a2 2 0 00-3.4 0z"/></svg>
-            Risk
-        </button>
-        <button type="button" class="ar-tab" data-report-tab="engagement" aria-pressed="false">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8"/></svg>
-            Engagement
+        <button type="button" class="ar-tab" data-report-tab="engagement" aria-controls="report-engagement" aria-pressed="false">
+            <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8"/></svg>Engagement
         </button>
     </nav>
 
-    <section class="ar-panel active" data-report-panel="trends">
-        <div class="ar-intro">
-            <div>
-                <strong>Trend analysis</strong>
-                <p>Compare emotion trends over the past week with journal activity over six months.</p>
+    <section id="report-emotional" class="ar-panel active" data-report-panel="emotional" aria-labelledby="report-emotional-heading">
+        <div class="ar-report-stack">
+            <div class="ar-intro">
+                <div>
+                    <strong id="report-emotional-heading">Unified emotional analytics</strong>
+                    <p>One accepted primary classification per eligible interaction, using the same unified dataset and taxonomy as the Admin Dashboard.</p>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                    <span class="ar-pill">{{ $reportPeriodText }} · {{ $unified_granularity }}</span>
+                    @if($demoModeAvailable)
+                        <a class="ar-chart-label" href="{{ route('admin.reports', $demoMode ? ['period' => $categoryPeriod] : ['period' => $categoryPeriod, 'demo' => 1]) }}">
+                            {{ $demoMode ? 'Exit demonstration mode' : 'Open synthetic demo' }}
+                        </a>
+                    @endif
+                </div>
             </div>
-            <span class="ar-pill">Time series</span>
-        </div>
 
-        <div class="ar-grid-two">
-            <article class="ar-chart large">
-                <div class="ar-chart-head"><div><h2>7-day emotion trends</h2><p>Daily emotion counts across the last seven days.</p></div><span class="ar-chart-label">7 days</span></div>
-                <div class="ar-chart-wrap"><canvas id="emotionTrendsChart" role="img" aria-label="Seven-day emotion trends. Exact values are available in the data table below."></canvas></div>
-                <p class="ar-chart-hint">Choose categories to compare. Hover or tap the chart for values.</p>
-                <div class="ar-legend" aria-label="Show or hide emotion categories">
-                    @foreach($taxonomy->categories() as $category)
-                        <button type="button" class="ar-legend-button" data-trend-series="{{ $loop->index }}" data-series-key="{{ $category['key'] }}" aria-pressed="true"><span class="ar-legend-swatch" aria-hidden="true"></span>{{ $category['label'] }}</button>
+            @if($demoMode)
+                <p class="ar-data-state" role="note">Synthetic demonstration data — not actual student emotional records. Not institutional approval.</p>
+            @endif
+
+            <form method="get" action="{{ route('admin.reports') }}" class="ar-filter-toolbar" aria-label="Emotional analytics filters">
+                @if($demoMode)
+                    <input type="hidden" name="demo" value="1">
+                @endif
+                <label class="ar-filter-field" for="report-period">Reporting period
+                    <select id="report-period" name="period">
+                        @foreach(['7' => 'Last 7 days', '30' => 'Last 30 days', '90' => 'Last 90 days'] as $value => $label)
+                            <option value="{{ $value }}" @selected((string) $categoryPeriod === (string) $value)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </label>
+                <label class="ar-filter-field" for="report-source">Classification source
+                    <select id="report-source" name="source">
+                        @foreach(['all' => 'All sources', 'legacy_six_class' => 'Legacy six-class', 'canonical' => 'Canonical', 'hybrid' => 'Hybrid', 'goemotions_native' => 'Native GoEmotions', 'other' => 'Other / fallback'] as $value => $label)
+                            <option value="{{ $value }}" @selected($classificationSource === $value)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </label>
+                @if($hasGoLanguageColumn)
+                    <label class="ar-filter-field" for="report-language">Language
+                        <select id="report-language" name="language">
+                            @foreach(['all' => 'All languages', 'english' => 'English', 'filipino' => 'Filipino', 'taglish' => 'Taglish', 'unknown' => 'Unknown'] as $value => $label)
+                                <option value="{{ $value }}" @selected($goemotionsLanguage === $value)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                @endif
+                <button type="submit">Apply filters</button>
+                <a href="{{ route('admin.reports', $demoMode ? ['demo' => 1] : []) }}">Reset filters</a>
+            </form>
+            <p class="ar-report-note">Filters apply only to Emotional Analytics. No export route is available for this report. Source and language partitions are conservatively suppressed across supported periods to prevent differencing.</p>
+
+            <div class="ar-unified-grid">
+                <article class="ar-chart">
+                    <div class="ar-chart-head">
+                        <div><h2>Emotional Trends</h2><p>{{ $unified_granularity }} primary-classification counts; withheld and unavailable intervals remain gaps.</p></div>
+                        <span class="ar-chart-label">{{ $reportPeriodText }}</span>
+                    </div>
+                    <div class="ar-chart-wrap">
+                        <canvas id="unifiedEmotionTrendsChart" role="img" aria-label="Unified emotional trends. Exact publishable values and withheld states appear in the accessible data table."></canvas>
+                    </div>
+                    <p id="unified-chart-status" class="ar-hint" role="status">{{ $unified_chart_initial_message }}</p>
+                    <label class="ar-emotion-search" for="unified-emotion-search">Search 48 emotions
+                        <input id="unified-emotion-search" type="search" autocomplete="off" placeholder="Search emotions">
+                    </label>
+                    <div class="ar-selector" aria-label="Choose up to five emotions to compare">
+                        @foreach($unified_catalog as $item)
+                            <label data-emotion-option data-search-text="{{ strtolower($item['display_name'].' '.$item['category_key']) }}">
+                                <input type="checkbox" value="{{ $item['key'] }}" data-unified-series @checked($unified_default_keys->contains($item['key']))>
+                                <span>{{ $item['display_name'] }}</span>
+                            </label>
+                        @endforeach
+                    </div>
+                    <p id="unified-selector-status" class="ar-live-note" role="status" aria-live="polite">Select up to five emotions.</p>
+                    <details class="ar-chart-data" data-chart-resize>
+                        <summary>View trend data table</summary>
+                        <div class="ar-table-scroll" role="region" aria-label="Unified emotion trend data; scroll horizontally" tabindex="0">
+                            <table class="ar-data-table">
+                                <caption>{{ $unified_granularity }} unified counts. Withheld values are not zero.</caption>
+                                <thead><tr><th scope="col">Emotion</th>@foreach($unified_dates as $date)<th scope="col">{{ $date }}</th>@endforeach</tr></thead>
+                                <tbody>
+                                    @foreach($unified_catalog as $item)
+                                        <tr>
+                                            <th scope="row">{{ $item['display_name'] }}</th>
+                                            @foreach($unified_dates as $index => $date)
+                                                @php
+                                                    $state = $unified_trend_states->get($item['key'], collect())->get($index, 'unavailable');
+                                                    $value = $unified_trends->get($item['key'], collect())->get($index);
+                                                @endphp
+                                                <td>{{ in_array($state, ['count', 'zero'], true) ? number_format((int) $value) : ($state === 'withheld' ? 'Withheld' : ($state === 'abstained' ? 'Abstained' : 'Unavailable')) }}</td>
+                                            @endforeach
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    </details>
+                </article>
+
+                <article class="ar-chart">
+                    <div class="ar-chart-head"><div><h2>Emotion Distribution</h2><p>All 48 unified reporting items; bars compare only visible counts.</p></div><span class="ar-chart-label">{{ $reportPeriodText }}</span></div>
+                    @if($unified_distribution_empty_state !== null)
+                        <div class="ar-data-state" role="status">
+                            <strong>{{ $unified_distribution_empty_state === 'withheld' ? 'Values withheld' : ($unified_distribution_empty_state === 'zero' ? 'No classified interactions' : 'Classifications unavailable') }}</strong>
+                            <span>{{ $unified_distribution_empty_state === 'withheld' ? 'No publishable values are available for this filtered scope.' : 'The selected scope has no publishable unified classifications.' }}</span>
+                        </div>
+                    @endif
+                    <div class="ar-bars" aria-label="Most frequent publishable emotions">
+                        @forelse($unified_distribution_compact as $item)
+                            <div class="ar-unified-bar">
+                                <div class="ar-bar-head"><strong>{{ $item['display_name'] }}</strong><span class="ar-bar-value">{{ $item['state'] === 'zero' ? '0' : number_format((int) $item['count']) }}</span></div>
+                                <div class="ar-bar-track" aria-hidden="true"><span style="width:{{ round(100 * (int) $item['count'] / $maxUnifiedCount, 1) }}%;background:{{ $item['chart_color'] }}"></span></div>
+                                <span class="ar-state">{{ $item['state'] === 'count' ? 'Publishable count' : 'Zero' }}</span>
+                            </div>
+                        @empty
+                            <p class="ar-report-note">No publishable positive counts to display.</p>
+                        @endforelse
+                    </div>
+                    <label class="ar-emotion-search" for="unified-distribution-search">Search distribution
+                        <input id="unified-distribution-search" type="search" autocomplete="off" placeholder="Search all 48 items">
+                    </label>
+                    <p id="unified-distribution-status" class="ar-live-note" role="status" aria-live="polite">All 48 reporting items are available below.</p>
+                    <details class="ar-chart-data" data-chart-resize>
+                        <summary>Browse all 48 emotions</summary>
+                        <div id="unifiedDistributionList" class="ar-bars">
+                            @foreach($unified_distribution as $item)
+                                @php
+                                    $stateLabel = match ($item['state']) {
+                                        'count' => number_format((int) $item['count']),
+                                        'zero' => '0',
+                                        'withheld' => 'Withheld',
+                                        'abstained' => 'Abstained',
+                                        default => 'Unavailable',
+                                    };
+                                @endphp
+                                <div class="ar-unified-bar" data-unified-dist-row data-search-text="{{ strtolower($item['display_name'].' '.$item['category_key']) }}">
+                                    <div class="ar-bar-head"><strong>{{ $item['display_name'] }}</strong><span class="ar-bar-value">{{ $stateLabel }}</span></div>
+                                    @if($item['state'] === 'count' && (int) $item['count'] > 0)
+                                        <div class="ar-bar-track" aria-hidden="true"><span style="width:{{ round(100 * (int) $item['count'] / $maxUnifiedCount, 1) }}%;background:{{ $item['chart_color'] }}"></span></div>
+                                    @endif
+                                    <span class="ar-state {{ $item['state'] }}">{{ ucfirst($item['state']) }}{{ $item['state'] === 'withheld' ? ' for privacy' : '' }}</span>
+                                </div>
+                            @endforeach
+                        </div>
+                    </details>
+                </article>
+            </div>
+
+            <details class="ar-methodology">
+                <summary>Classification Sources and Methodology</summary>
+                <p>The main reports use one accepted primary classification per eligible interaction with deterministic source precedence. Historical six-class, canonical, accepted hybrid, native GoEmotions, and validated category-level fallbacks remain in scope. Original labels and evidence provenance remain stored; duplicate labels do not create duplicate primary counts.</p>
+                <ul>
+                    <li><strong>Legacy six-class:</strong> sadness, joy, anxiety, anger, neutral, and grief; used only when higher-precedence eligible classification evidence is absent.</li>
+                    <li><strong>Canonical:</strong> detailed labels and validated category-level fallbacks from MAGIREM's existing taxonomy.</li>
+                    <li><strong>Hybrid:</strong> accepted hybrid primary labels; secondary model cues are not counted as additional primary emotions.</li>
+                    <li><strong>GoEmotions:</strong> native multilabel outputs are separate research measurements and are not equivalent to unified one-primary-per-interaction counts.</li>
+                </ul>
+                <p>Stored provenance distinguishes the trained classifier, canonical detailed labels, hybrid primary overrides, native GoEmotions outputs, category-level fallbacks, and student-provided evidence. Gemma shadow outputs remain subject to the existing explicit Admin gate.</p>
+                <details class="ar-native-details">
+                    <summary>Native GoEmotions labels and statistics ({{ count($nativeMethodologyLabels) }})</summary>
+                    @if(! $hasGoEmotionsMetadata || $goemotionSummary === null)
+                        <p>Native GoEmotions coverage is unavailable because this database does not include its status and label fields.</p>
+                        <div class="ar-native-grid">
+                            @foreach($nativeMethodologyLabels as $label)
+                                <div class="ar-native-row"><strong>{{ ucfirst(str_replace('_', ' ', $label)) }}</strong></div>
+                            @endforeach
+                        </div>
+                    @else
+                        <p>Coverage distinguishes accepted outputs, abstentions, errors, and unavailable or restricted results. Counts are interaction records; the minimum is based on distinct students. These statuses are not converted into emotion labels.</p>
+                        <div class="ar-native-grid">
+                            @foreach($goemotionSummary['coverage'] as $item)
+                                <div class="ar-native-row">
+                                    <div class="ar-native-row-head"><strong>{{ $item['label'] === 'unavailable' ? 'Unavailable / restricted' : ucfirst($item['label']) }}</strong><span>{{ $item['suppressed'] ? 'Withheld' : number_format((int) $item['count']) }}</span></div>
+                                </div>
+                            @endforeach
+                        </div>
+                        <p>Native multilabel occurrence counts may include multiple labels per interaction and must not be interpreted as unified primary-classification counts.</p>
+                        <div class="ar-native-grid">
+                            @foreach($goemotionSummary['native'] as $item)
+                                <div class="ar-native-row">
+                                    <div class="ar-native-row-head"><strong>{{ ucfirst(str_replace('_', ' ', $item['label'])) }}</strong><span>{{ $item['suppressed'] ? 'Withheld' : number_format((int) $item['count']) }}</span></div>
+                                </div>
+                            @endforeach
+                        </div>
+                        <details class="ar-native-details">
+                            <summary>Highest-scoring native label per accepted output</summary>
+                            <p>This mutually exclusive top-label mix is still a native model measurement, not the unified MAGIREM primary distribution.</p>
+                            <div class="ar-native-grid">
+                                @foreach($goemotionSummary['top'] as $item)
+                                    <div class="ar-native-row"><div class="ar-native-row-head"><strong>{{ ucfirst(str_replace('_', ' ', $item['label'])) }}</strong><span>{{ $item['suppressed'] ? 'Withheld' : number_format((int) $item['count']) }}</span></div></div>
+                                @endforeach
+                            </div>
+                        </details>
+                        <details class="ar-native-details">
+                            <summary>Secondary native label occurrences</summary>
+                            <p>Secondary labels may overlap across interactions. Each label is independently privacy-filtered.</p>
+                            <div class="ar-native-grid">
+                                @foreach($goemotionSummary['secondary'] as $item)
+                                    <div class="ar-native-row"><div class="ar-native-row-head"><strong>{{ ucfirst(str_replace('_', ' ', $item['label'])) }}</strong><span>{{ $item['suppressed'] ? 'Withheld' : number_format((int) $item['count']) }}</span></div></div>
+                                @endforeach
+                            </div>
+                        </details>
+                        <details class="ar-native-details">
+                            <summary>Original six-class base outputs</summary>
+                            <p>Original base labels retain their stored model provenance and remain separate from unified primary results.</p>
+                            <div class="ar-native-grid">
+                                @foreach($goemotionSummary['base'] as $item)
+                                    <div class="ar-native-row"><div class="ar-native-row-head"><strong>{{ ucfirst($item['label']) }}</strong><span>{{ $item['suppressed'] ? 'Withheld' : number_format((int) $item['count']) }}</span></div></div>
+                                @endforeach
+                            </div>
+                        </details>
+                        <p>Language compatibility, evidence source, and hybrid provenance remain in stored metadata; they are not added to the unified classification denominator.</p>
+                    @endif
+                </details>
+                <details class="ar-native-details">
+                    <summary>Canonical taxonomy and category-level fallbacks</summary>
+                    <div class="ar-native-grid">
+                        @foreach($taxonomy->categories() as $category)
+                            <div class="ar-native-row"><strong>{{ $category['label'] }}</strong></div>
+                        @endforeach
+                    </div>
+                    <p>Taxonomy categories, detailed labels, and category-level fallback records retain their original classification provenance. Classification coverage is not presented as a native-only measurement.</p>
+                </details>
+                <p>Unavailable metadata and abstentions are not converted into zero-valued classifications. Trend gaps do not connect across withheld or unavailable intervals.</p>
+            </details>
+        </div>
+    </section>
+
+    <section id="report-guidance" class="ar-panel" data-report-panel="guidance" aria-labelledby="report-guidance-heading" hidden>
+        <div class="ar-report-stack">
+            <div class="ar-intro"><div><strong id="report-guidance-heading">Guidance Operations</strong><p>Aggregate appointment status only. Private counseling content, reasons, notes, names, and case-specific safety details are excluded.</p></div><span class="ar-pill">{{ $reportPeriodText }}</span></div>
+            @if($appointmentStatusStats->isNotEmpty())
+                <div class="ar-risk-grid">
+                    @foreach($appointmentStatusStats as $status)
+                        <article class="ar-risk"><span>{{ str_replace('_', ' ', ucfirst($status['status'])) }}</span><strong>{{ number_format((int) $status['count']) }}</strong><p>appointment records in this reporting period</p></article>
                     @endforeach
                 </div>
-                <details class="ar-chart-data"><summary>View trend data table</summary><div class="ar-table-scroll" role="region" aria-label="Emotion trend data; scroll horizontally" tabindex="0"><table class="ar-data-table"><caption>Daily counts; unavailable values include privacy-suppressed data.</caption><thead><tr><th scope="col">Category</th>@foreach($last7Days as $day)<th scope="col">{{ $day }}</th>@endforeach</tr></thead><tbody>@foreach($taxonomy->categories() as $category)<tr><th scope="row">{{ $category['label'] }}</th>@foreach($categoryTrends[$category['key']] ?? [] as $value)<td>{{ $value === null ? 'Unavailable' : $value }}</td>@endforeach</tr>@endforeach</tbody></table></div></details>
-            </article>
-
-            <article class="ar-chart large">
-                <div class="ar-chart-head"><div><h2>6-month journal activity</h2><p>Monthly entry volume across the existing six-month dataset.</p></div><span class="ar-chart-label">6 months</span></div>
-                <div class="ar-chart-wrap"><canvas id="monthlyTrendChart" role="img" aria-label="Journal activity over six months. Exact values are available in the data table below."></canvas></div>
-                <p class="ar-chart-hint">Hover or tap a bar to see its monthly total.</p>
-                <details class="ar-chart-data"><summary>View journal data table</summary><div class="ar-table-scroll"><table class="ar-data-table"><caption>Monthly journal entry totals.</caption><thead><tr><th scope="col">Month</th><th scope="col">Entries</th></tr></thead><tbody>@foreach($monthlyLabels as $index => $month)<tr><th scope="row">{{ $month }}</th><td>{{ $monthlyData[$index] ?? 'Unavailable' }}</td></tr>@endforeach</tbody></table></div></details>
-            </article>
+            @else
+                <div class="ar-empty"><strong>No appointment operations recorded</strong>No appointment status counts are available.</div>
+            @endif
         </div>
     </section>
 
-    <section class="ar-panel" data-report-panel="distribution">
-        <div class="ar-intro">
-            <div>
-                <strong>Emotion distribution</strong>
-                <p>See the overall emotional mix alongside its exact aggregate counts.</p>
-            </div>
-            <span class="ar-pill">All-time aggregate</span>
-        </div>
-
-        <div class="ar-taxonomy-note">
-            <span><strong>Reporting taxonomy {{ $taxonomy->version() }}</strong> · 35 proposed labels grouped into 8 categories. The trained six-class output remains unchanged; unsupported labels stay unclassified.</span>
-            <span>Denominator: {{ $categoryDenominatorLabel }} · {{ $unclassifiedCount }} unclassified/historical. {{ $categoryPrivacyNote }}</span>
-            <form method="get" action="{{ route('admin.reports') }}" class="ar-period-filter">
-                <label for="emotion-period">Period</label>
-                <select id="emotion-period" name="period" onchange="this.form.submit()">
-                    @foreach(['all' => 'All available time', '7' => 'Last 7 days', '30' => 'Last 30 days', '90' => 'Last 90 days'] as $value => $label)
-                        <option value="{{ $value }}" @selected($categoryPeriod === $value)>{{ $label }}</option>
-                    @endforeach
-                </select>
-            </form>
-        </div>
-
-        <div class="ar-category-grid" aria-label="Emotion reporting categories">
-            @foreach($categoryStats as $category)
-                <button type="button" class="ar-category-card" data-category-key="{{ $category['key'] }}" aria-controls="emotionCategoryDrilldown" aria-expanded="false">
-                    <strong>{{ $category['label'] }}</strong>
-                    <span class="ar-category-count">{{ $category['suppressed'] ? '—' : $category['count'] }}</span>
-                    <small>{{ $category['suppressed'] ? 'Suppressed for privacy' : number_format($category['percentage'], 1).'%' }} · view details</small>
-                </button>
-            @endforeach
-        </div>
-
-        <div id="emotionCategoryDrilldown" class="ar-drilldown" hidden>
-            <div class="ar-drilldown-head">
-                <strong data-drilldown-title>Category details</strong>
-                <button type="button" data-drilldown-close>Back to categories</button>
-            </div>
-            <div class="ar-drilldown-list" data-drilldown-list></div>
-        </div>
-
-        <div class="ar-distribution-grid">
-            <article class="ar-chart">
-                <h2>Overall emotion breakdown</h2>
-                <p>Distribution across all available emotional entries.</p>
-                <div class="ar-chart-wrap"><canvas id="emotionDistributionChart"></canvas></div>
+    <section id="report-engagement" class="ar-panel" data-report-panel="engagement" aria-labelledby="report-engagement-heading" hidden>
+        <div class="ar-report-stack">
+            <div class="ar-intro"><div><strong id="report-engagement-heading">Engagement</strong><p>Six-month AI interaction activity is interaction volume, not emotional classification frequency. Counts are consent-scoped and small groups remain withheld.</p></div><span class="ar-pill">Last 6 months</span></div>
+            <article class="ar-chart ar-engagement-chart">
+                <div class="ar-chart-head"><div><h2>AI interaction activity</h2><p>Monthly aggregate interaction records among students currently eligible for analytics.</p></div><span class="ar-chart-label">6 months</span></div>
+                <div class="ar-chart-wrap"><canvas id="monthlyTrendChart" role="img" aria-label="Consent-scoped AI interaction activity during the last six months. Withheld months are gaps."></canvas></div>
+                <details class="ar-chart-data"><summary>View interaction data table</summary><div class="ar-table-scroll"><table class="ar-data-table"><caption>Monthly AI interactions. Withheld values are not zero.</caption><thead><tr><th scope="col">Month</th><th scope="col">Interactions</th></tr></thead><tbody>@foreach($monthlyLabels as $index => $month)<tr><th scope="row">{{ $month }}</th><td>{{ $monthlyData[$index] === null ? 'Withheld' : number_format($monthlyData[$index]) }}</td></tr>@endforeach</tbody></table></div></details>
             </article>
-
-            <div class="ar-emotion-list">
-                @forelse($emotionStats as $emotion)
-                    <article class="ar-emotion-row">
-                        <span>
-                            <strong>{{ $emotion->detected_emotion }}</strong>
-                            <span>Detected emotion category</span>
-                        </span>
-                        <span class="ar-emotion-count">{{ $emotion->count }}</span>
-                    </article>
-                @empty
-                    <div class="ar-empty"><strong>No emotion data</strong>No aggregated emotion records are available.</div>
-                @endforelse
-            </div>
         </div>
-    </section>
-
-    <section class="ar-panel" data-report-panel="risk">
-        <div class="ar-intro">
-            <div>
-                <strong>Crisis distribution</strong>
-                <p>Risk levels are isolated from general trend charts so crisis data remains clear and does not visually compete with routine analytics.</p>
-            </div>
-            <span class="ar-pill">Risk signal</span>
-        </div>
-
-        @if($crisisStats->count() > 0)
-            <div class="ar-risk-grid">
-                @foreach($crisisStats as $crisis)
-                    @php
-                        $riskClass = in_array((string) $crisis->crisis_level, ['critical','3','severe'], true)
-                            ? 'danger'
-                            : (in_array((string) $crisis->crisis_level, ['moderate','2'], true) ? 'warning' : 'safe');
-                    @endphp
-
-                    <article class="ar-risk {{ $riskClass }}">
-                        <span>Level {{ $crisis->crisis_level }}</span>
-                        <strong>{{ $crisis->count }}</strong>
-                        <p>recorded entries</p>
-                    </article>
-                @endforeach
-            </div>
-        @else
-            <div class="ar-empty">
-                <strong>No crisis distribution data</strong>
-                Crisis-level aggregates will appear here when available.
-            </div>
-        @endif
-    </section>
-
-    <section class="ar-panel" data-report-panel="engagement">
-        <div class="ar-intro">
-            <div>
-                <strong>Student engagement</strong>
-                <p>Identify the students contributing the most journal activity in the current report dataset.</p>
-            </div>
-            <span class="ar-pill">Journal participation</span>
-        </div>
-
-        @if($activeStudents->count() > 0)
-            <div class="ar-student-list">
-                @foreach($activeStudents as $student)
-                    <article class="ar-student">
-                        <span class="ar-student-avatar">{{ strtoupper(substr($student->user->name ?? 'U', 0, 1)) }}</span>
-                        <span class="ar-student-copy">
-                            <strong>{{ $student->user->name ?? 'Unknown' }}</strong>
-                            <span>{{ $student->user->email ?? 'N/A' }}</span>
-                        </span>
-                        <span class="ar-student-count">
-                            <strong>{{ $student->entry_count }}</strong>
-                            <span>entries</span>
-                        </span>
-                    </article>
-                @endforeach
-            </div>
-        @else
-            <div class="ar-empty">
-                <strong>No engagement data</strong>
-                Active student journal participation will appear here.
-            </div>
-        @endif
     </section>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    const tabButtons = Array.from(document.querySelectorAll('[data-report-tab]'));
-    const panels = Array.from(document.querySelectorAll('[data-report-panel]'));
+    const reportTabs = Array.from(document.querySelectorAll('[data-report-tab]'));
+    const reportPanels = Array.from(document.querySelectorAll('[data-report-panel]'));
     const charts = [];
-    const trendButtons = Array.from(document.querySelectorAll('[data-trend-series]'));
-    const motionPreference = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
-
     function openReportTab(name) {
-        tabButtons.forEach(function (button) {
-            button.classList.toggle('active', button.dataset.reportTab === name);
-            button.setAttribute('aria-pressed', String(button.dataset.reportTab === name));
+        reportTabs.forEach(function (button) {
+            const active = button.dataset.reportTab === name;
+            button.classList.toggle('active', active);
+            button.setAttribute('aria-pressed', String(active));
         });
-
-        panels.forEach(function (panel) {
-            panel.classList.toggle('active', panel.dataset.reportPanel === name);
+        reportPanels.forEach(function (panel) {
+            const active = panel.dataset.reportPanel === name;
+            panel.classList.toggle('active', active);
+            panel.hidden = !active;
         });
-
         requestAnimationFrame(function () {
-            charts.forEach(function (chart) {
-                if (chart && typeof chart.resize === 'function') chart.resize();
-            });
+            charts.forEach(function (chart) { if (chart && chart.resize) chart.resize(); });
         });
     }
-
-    tabButtons.forEach(function (button) {
-        button.addEventListener('click', function () {
-            openReportTab(button.dataset.reportTab);
-        });
+    reportTabs.forEach(function (button) {
+        button.addEventListener('click', function () { openReportTab(button.dataset.reportTab); });
     });
 
-    if (typeof Chart === 'undefined') {
-        trendButtons.forEach(function (button) { button.disabled = true; });
-        document.querySelectorAll('.ar-chart-wrap').forEach(function (container) {
-            const message = document.createElement('p');
-            message.className = 'ar-chart-error';
-            message.setAttribute('role', 'status');
-            message.textContent = 'Charts could not load. Refresh the page or check your connection; the other report sections remain available.';
-            container.replaceChildren(message);
+    const emotionSearch = document.getElementById('unified-emotion-search');
+    const emotionOptions = Array.from(document.querySelectorAll('[data-emotion-option]'));
+    const selectorStatus = document.getElementById('unified-selector-status');
+    const selectorInputs = emotionOptions.map(function (label) { return label.querySelector('[data-unified-series]'); });
+    const distributionSearch = document.getElementById('unified-distribution-search');
+    const distributionRows = Array.from(document.querySelectorAll('[data-unified-dist-row]'));
+    const distributionStatus = document.getElementById('unified-distribution-status');
+
+    emotionSearch?.addEventListener('input', function () {
+        const query = emotionSearch.value.trim().toLowerCase();
+        let visibleCount = 0;
+        emotionOptions.forEach(function (label) {
+            const visible = !query || label.dataset.searchText.includes(query);
+            label.hidden = !visible;
+            if (visible) visibleCount++;
         });
-    } else {
-    Chart.defaults.color = '#71837A';
-    Chart.defaults.borderColor = 'rgba(16,63,50,.08)';
-    Chart.defaults.font.family = 'Inter, sans-serif';
-    Chart.defaults.font.size = 12;
+        if (selectorStatus) selectorStatus.textContent = visibleCount + ' of 48 emotions shown. Select up to five.';
+    });
+    distributionSearch?.addEventListener('input', function () {
+        const query = distributionSearch.value.trim().toLowerCase();
+        let visibleCount = 0;
+        distributionRows.forEach(function (row) {
+            const visible = !query || row.dataset.searchText.includes(query);
+            row.hidden = !visible;
+            if (visible) visibleCount++;
+        });
+        if (distributionStatus) distributionStatus.textContent = visibleCount + ' of 48 reporting items shown.';
+        if (query) {
+            const disclosure = distributionSearch.closest('article')?.querySelector('.ar-unified-details');
+            if (disclosure) disclosure.open = true;
+        }
+    });
 
-    const emotionColors = {
-        happy:   { bg:'rgba(47,135,103,.22)', border:'#2F8767' },
-        sad:     { bg:'rgba(75,126,143,.20)', border:'#4B7E8F' },
-        anxious: { bg:'rgba(193,139,47,.20)', border:'#C18B2F' },
-        angry:   { bg:'rgba(185,94,87,.18)', border:'#B95E57' },
-        neutral: { bg:'rgba(122,154,136,.20)', border:'#7A9A88' }
-    };
-    const categoryColors = {
-        positive_wellbeing: { bg:'rgba(47,135,103,.18)', border:'#2F8767' },
-        sadness_disconnection: { bg:'rgba(75,126,143,.18)', border:'#4B7E8F' },
-        anxiety_stress: { bg:'rgba(193,139,47,.18)', border:'#C18B2F' },
-        anger_aversion: { bg:'rgba(185,94,87,.17)', border:'#B95E57' },
-        shame_self_doubt: { bg:'rgba(142,103,130,.17)', border:'#8E6782' },
-        disengagement_confusion: { bg:'rgba(118,137,153,.17)', border:'#768999' },
-        neutral: { bg:'rgba(122,154,136,.18)', border:'#7A9A88' },
-        context_dependent: { bg:'rgba(218,169,75,.18)', border:'#C79834' }
-    };
-
-    const trendsCanvas = document.getElementById('emotionTrendsChart');
-    if (trendsCanvas) {
-        const linePatterns = [[], [8,4], [3,3], [10,4,2,4], [5,3], [2,4], [12,4], [7,3,2,3]];
-        const trendChart = new Chart(trendsCanvas, {
-            type:'line',
-            data:{
-                labels:@json($last7Days),
-                datasets:[
-                    @foreach($taxonomy->categories() as $category)
-                        { label:@json($category['label']), data:@json($categoryTrends[$category['key']] ?? []), borderColor:categoryColors[@json($category['key'])].border, backgroundColor:categoryColors[@json($category['key'])].bg, borderDash:linePatterns[{{ $loop->index }} % linePatterns.length], tension:.3, fill:false, borderWidth:2.5, pointRadius:3, pointHoverRadius:6, pointHitRadius:16 },
-                    @endforeach
-                ]
-            },
-            options:{
-                responsive:true,
-                maintainAspectRatio:false,
-                animation:motionPreference?.matches ? false : { duration:650, easing:'easeOutQuart' },
-                interaction:{ mode:'index', intersect:false },
-                plugins:{
-                    legend:{ display:false },
-                    tooltip:{ backgroundColor:'#103F32', padding:10, cornerRadius:8 }
+    const chartCanvas = document.getElementById('unifiedEmotionTrendsChart');
+    if (typeof Chart !== 'undefined' && chartCanvas) {
+        Chart.defaults.color = '#526D60';
+        Chart.defaults.borderColor = 'rgba(16,63,50,.08)';
+        Chart.defaults.font.family = 'Inter, sans-serif';
+        Chart.defaults.font.size = 12;
+        const trendLabels = @json($unified_dates->all());
+        const trendDatasets = [
+            @foreach($unified_catalog as $item)
+                {
+                    key: @json($item['key']),
+                    label: @json($item['display_name']),
+                    type: 'line',
+                    data: @json($unified_trends->get($item['key'], collect())->all()),
+                    states: @json($unified_trend_states->get($item['key'], collect())->all()),
+                    publishablePointCount: @json($unified_trend_render_metadata->get($item['key'], [])['publishable_point_count'] ?? 0),
+                    hasDrawableLine: @json($unified_trend_render_metadata->get($item['key'], [])['has_drawable_line'] ?? false),
+                    hasAdjacentDrawableSegment: @json($unified_trend_render_metadata->get($item['key'], [])['has_adjacent_drawable_segment'] ?? false),
+                    borderColor: @json($item['chart_color']),
+                    backgroundColor: @json($item['chart_color']),
+                    hidden: !@json($unified_default_keys->contains($item['key'])),
+                    showLine: @json($unified_trend_render_metadata->get($item['key'], [])['has_drawable_line'] ?? false),
+                    tension: 0.18,
+                    spanGaps: false,
+                    fill: false,
+                    borderWidth: 2,
+                    pointRadius: 3,
+                    pointHoverRadius: 5,
+                    pointHitRadius: 12
                 },
-                scales:{
-                    x:{ grid:{ display:false } },
-                    y:{ beginAtZero:true, ticks:{ precision:0 }, grid:{ color:'rgba(16,63,50,.07)' } }
-                }
-            }
-        });
-        charts.push(trendChart);
-        trendButtons.forEach(function (button) {
-            const color = categoryColors[button.dataset.seriesKey];
-            if (color) button.style.setProperty('--series-color', color.border);
-            button.addEventListener('click', function () {
-                const index = Number(button.dataset.trendSeries);
-                if (!Number.isInteger(index) || index < 0 || index >= trendChart.data.datasets.length) return;
-                const visible = !trendChart.isDatasetVisible(index);
-                trendChart.setDatasetVisibility(index, visible);
-                button.setAttribute('aria-pressed', String(visible));
-                trendChart.update(motionPreference?.matches ? 'none' : undefined);
+            @endforeach
+        ];
+        trendDatasets.forEach(function (dataset) {
+            const rawValues = Array.isArray(dataset.data) ? dataset.data : [];
+            const rawStates = Array.isArray(dataset.states) ? dataset.states : [];
+            const points = trendLabels.map(function (_, pointIndex) {
+                let state = rawStates[pointIndex];
+                if (!['count', 'zero', 'withheld', 'unavailable', 'abstained'].includes(state)) state = 'unavailable';
+                const rawValue = rawValues[pointIndex];
+                const value = typeof rawValue === 'number'
+                    ? rawValue
+                    : (typeof rawValue === 'string' && rawValue.trim() !== '' ? Number(rawValue) : NaN);
+                const validValue = Number.isFinite(value)
+                    && Number.isInteger(value)
+                    && value >= 0
+                    && !(state === 'zero' && value !== 0)
+                    && (state === 'count' || state === 'zero');
+                if (!validValue && (state === 'count' || state === 'zero')) state = 'unavailable';
+                return { value: validValue ? value : null, state: state };
             });
+            dataset.data = points.map(function (point) { return point.value; });
+            dataset.states = points.map(function (point) { return point.state; });
+            const pointCount = points.filter(function (point) {
+                return point.value !== null && (point.state === 'count' || point.state === 'zero');
+            }).length;
+            const hasAdjacentSegment = points.some(function (point, pointIndex) {
+                return pointIndex > 0
+                    && point.value !== null
+                    && points[pointIndex - 1].value !== null
+                    && (point.state === 'count' || point.state === 'zero')
+                    && ['count', 'zero'].includes(points[pointIndex - 1].state);
+            });
+            dataset.publishablePointCount = pointCount;
+            dataset.hasDrawableLine = dataset.hasDrawableLine === true && pointCount >= 2;
+            dataset.hasAdjacentDrawableSegment = dataset.hasAdjacentDrawableSegment === true && hasAdjacentSegment;
+            dataset.showLine = dataset.hasDrawableLine;
         });
-    }
-
-    const monthlyCanvas = document.getElementById('monthlyTrendChart');
-    if (monthlyCanvas) {
-        charts.push(new Chart(monthlyCanvas, {
-            type:'bar',
-            data:{
-                labels:@json($monthlyLabels),
-                datasets:[{
-                    label:'Journal Entries',
-                    data:@json($monthlyData),
-                    backgroundColor:'rgba(35,107,85,.68)',
-                    hoverBackgroundColor:'#174F3F',
-                    borderColor:'#236B55',
-                    borderWidth:1,
-                    borderRadius:7,
-                    borderSkipped:false,
-                    maxBarThickness:54
-                }]
+        const trendChart = new Chart(chartCanvas, {
+            type: 'line',
+            data: {
+                labels: trendLabels,
+                datasets: trendDatasets
             },
-            options:{
-                responsive:true,
-                maintainAspectRatio:false,
-                animation:motionPreference?.matches ? false : { duration:650, easing:'easeOutQuart' },
-                interaction:{ mode:'nearest', intersect:false },
-                plugins:{
-                    legend:{ display:false },
-                    tooltip:{ backgroundColor:'#103F32', padding:10, cornerRadius:8 }
-                },
-                scales:{
-                    x:{ grid:{ display:false } },
-                    y:{ beginAtZero:true, ticks:{ precision:0 }, grid:{ color:'rgba(16,63,50,.07)' } }
-                }
-            }
-        }));
-    }
-
-    const distributionCanvas = document.getElementById('emotionDistributionChart');
-    if (distributionCanvas) {
-        const categoryData = @json($categoryStats);
-
-        charts.push(new Chart(distributionCanvas, {
-            type:'doughnut',
-            data:{
-                labels:categoryData.map(function (item) { return item.label; }),
-                datasets:[{
-                    data:categoryData.map(function (item) { return item.count; }),
-                    backgroundColor:categoryData.map(function (item) {
-                        return categoryColors[item.key]?.border || '#91A098';
-                    }),
-                    borderColor:'#FFFFFF',
-                    borderWidth:2
-                }]
-            },
-            options:{
-                responsive:true,
-                maintainAspectRatio:false,
-                cutout:'64%',
-                plugins:{
-                    legend:{ position:'bottom', labels:{ padding:10, boxWidth:11, font:{ size:11 } } },
-                    tooltip:{
-                        backgroundColor:'#103F32',
-                        padding:10,
-                        cornerRadius:8,
-                        callbacks:{
-                            label:function (context) {
-                                const total = context.dataset.data.reduce(function (sum, value) { return sum + value; }, 0);
-                                const percentage = total ? ((context.parsed / total) * 100).toFixed(1) : '0.0';
-                                return context.label + ': ' + context.parsed + ' (' + percentage + '%)';
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 350 },
+                interaction: { mode: 'nearest', intersect: false },
+                plugins: {
+                    legend: {
+                        display: true,
+                        position: 'bottom',
+                        labels: {
+                            usePointStyle: true,
+                            pointStyle: 'circle',
+                            boxWidth: 8,
+                            padding: 12,
+                            filter: function (item, chartData) {
+                                return chartData.datasets[item.datasetIndex]?.hidden !== true;
+                            }
+                        },
+                        onClick: function () {}
+                    },
+                    tooltip: {
+                        backgroundColor: '#103F32',
+                        callbacks: {
+                            title: function (context) {
+                                return context[0]?.label || '';
+                            },
+                            label: function (context) {
+                                const state = context.dataset.states[context.dataIndex];
+                                if (state === 'withheld') return context.dataset.label + ': Withheld for privacy';
+                                if (state === 'unavailable') return context.dataset.label + ': Unavailable';
+                                if (state === 'abstained') return context.dataset.label + ': Abstained';
+                                const value = context.parsed.y;
+                                return context.dataset.label + ': ' + (Number.isFinite(value) ? value.toLocaleString() + ' interactions' : 'No publishable value');
                             }
                         }
                     }
-                }
+                },
+                scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: 'rgba(16,63,50,.07)' } } }
             }
+        });
+        charts.push(trendChart);
+        const trendStatus = document.getElementById('unified-chart-status');
+        function updateTrendStatus() {
+            if (!trendStatus) return;
+            const selectedDatasets = trendChart.data.datasets.filter(function (_, index) {
+                return trendChart.isDatasetVisible(index);
+            });
+            const pointCount = selectedDatasets.reduce(function (total, dataset) {
+                return total + dataset.publishablePointCount;
+            }, 0);
+            const hasAdjacentSegment = selectedDatasets.some(function (dataset) {
+                return dataset.hasAdjacentDrawableSegment;
+            });
+            const states = selectedDatasets.flatMap(function (dataset) { return dataset.states; });
+            let message = '';
+
+            if (pointCount === 0) {
+                message = 'No publishable trend points are available for the selected scope.';
+            } else if (!hasAdjacentSegment) {
+                if (pointCount === 1) {
+                    message = 'Only one publishable interval is available, so no continuous line can be drawn.';
+                } else if (selectedDatasets.every(function (dataset) { return dataset.publishablePointCount < 2; })) {
+                    message = 'Each selected emotion has fewer than two publishable intervals; points are shown without connecting lines.';
+                } else {
+                    message = 'Publishable points are separated by withheld or unavailable intervals; lines do not cross these gaps.';
+                }
+            } else {
+                const notices = [];
+                if (selectedDatasets.some(function (dataset) { return dataset.publishablePointCount === 1; })) {
+                    notices.push('Some selected emotions have only one publishable interval; their points are shown without a line.');
+                }
+                if (states.includes('withheld') || states.includes('unavailable') || states.includes('abstained')) {
+                    notices.push('Withheld and unavailable intervals remain gaps; lines do not cross them.');
+                }
+                if (!selectedDatasets.some(function (dataset) {
+                    return dataset.data.some(function (value) { return value !== null && value > 0; });
+                })) {
+                    notices.push('No occurrences were recorded; publishable zero intervals are shown.');
+                }
+                message = notices.join(' ');
+            }
+
+            trendStatus.textContent = message;
+            trendStatus.hidden = message === '';
+        }
+        updateTrendStatus();
+        function updateSelectedSeries(changedInput) {
+            const selected = selectorInputs.filter(function (input) { return input.checked; });
+            if (selected.length > 5) {
+                changedInput.checked = false;
+                if (selectorStatus) selectorStatus.textContent = 'Choose no more than five emotions.';
+                return;
+            }
+            trendChart.data.datasets.forEach(function (dataset, index) {
+                const input = selectorInputs.find(function (item) { return item.value === dataset.key; });
+                const visible = Boolean(input && input.checked);
+                dataset.hidden = !visible;
+                trendChart.setDatasetVisibility(index, visible);
+            });
+            trendChart.update('none');
+            if (selectorStatus) selectorStatus.textContent = selected.length + ' of 5 emotions selected.';
+            updateTrendStatus();
+        }
+        selectorInputs.forEach(function (input) {
+            input.addEventListener('change', function () { updateSelectedSeries(input); });
+        });
+    } else if (chartCanvas) {
+        const message = document.createElement('p');
+        message.className = 'ar-report-note';
+        message.setAttribute('role', 'status');
+        message.textContent = 'The trend chart could not load. The accessible data table remains available.';
+        chartCanvas.replaceWith(message);
+    }
+    const monthlyCanvas = document.getElementById('monthlyTrendChart');
+    if (typeof Chart !== 'undefined' && monthlyCanvas) {
+        charts.push(new Chart(monthlyCanvas, {
+            type: 'bar',
+            data: { labels: @json($monthlyLabels), datasets: [{ label: 'AI interactions', data: @json($monthlyData), backgroundColor: 'rgba(35,107,85,.68)', hoverBackgroundColor: '#174F3F', borderColor: '#236B55', borderWidth: 1, borderRadius: 7, borderSkipped: false, maxBarThickness: 54 }] },
+            options: { responsive: true, maintainAspectRatio: false, animation: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 350 }, plugins: { legend: { display: false }, tooltip: { backgroundColor: '#103F32' } }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: 'rgba(16,63,50,.07)' } } } }
         }));
+    } else if (monthlyCanvas) {
+        const message = document.createElement('p');
+        message.className = 'ar-report-note';
+        message.setAttribute('role', 'status');
+        message.textContent = 'The activity chart could not load. The accessible data table remains available.';
+        monthlyCanvas.replaceWith(message);
     }
-    }
-
-    const categoryButtons = Array.from(document.querySelectorAll('[data-category-key]'));
-    const drilldown = document.getElementById('emotionCategoryDrilldown');
-    const drilldownTitle = drilldown?.querySelector('[data-drilldown-title]');
-    const drilldownList = drilldown?.querySelector('[data-drilldown-list]');
-    const categoryDrilldown = @json($categoryDrilldown->toArray());
-    const closeDrilldown = drilldown?.querySelector('[data-drilldown-close]');
-
-    function showCategoryDetails(key) {
-        const category = categoryDrilldown[key];
-        if (!category || !drilldown || !drilldownList) return;
-        categoryButtons.forEach(function (button) {
-            const selected = button.dataset.categoryKey === key;
-            button.classList.toggle('active', selected);
-            button.setAttribute('aria-expanded', String(selected));
-        });
-        if (drilldownTitle) drilldownTitle.textContent = category.label + ' · detailed labels';
-        drilldownList.innerHTML = '';
-        category.emotions.forEach(function (emotion) {
-            const row = document.createElement('div');
-            row.className = 'ar-drilldown-row';
-            row.innerHTML = '<strong></strong><span></span>';
-            row.querySelector('strong').textContent = emotion.label;
-            row.querySelector('span').textContent = String(emotion.count) + ' messages';
-            drilldownList.appendChild(row);
-        });
-        drilldown.hidden = false;
-        const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        drilldown.scrollIntoView({ behavior:reduceMotion ? 'auto' : 'smooth', block:'nearest' });
-    }
-
-    categoryButtons.forEach(function (button) {
-        button.addEventListener('click', function () { showCategoryDetails(button.dataset.categoryKey); });
-    });
-    closeDrilldown?.addEventListener('click', function () {
-        if (drilldown) drilldown.hidden = true;
-        categoryButtons.forEach(function (button) {
-            button.classList.remove('active');
-            button.setAttribute('aria-expanded', 'false');
+    document.querySelectorAll('[data-chart-resize]').forEach(function (details) {
+        details.addEventListener('toggle', function () {
+            if (details.open) requestAnimationFrame(function () {
+                charts.forEach(function (chart) { if (chart && chart.resize) chart.resize(); });
+            });
         });
     });
 });

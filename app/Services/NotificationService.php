@@ -2,26 +2,31 @@
 
 namespace App\Services;
 
+use App\Jobs\SendStudentActivityEmail;
+use App\Models\Appointment;
+use App\Models\AppointmentStatusHistory;
 use App\Models\Notification;
 use App\Models\User;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class NotificationService
 {
     /** Notify only explicitly authorized reviewers without exposing applicant details. */
     public static function accountApplicationSubmitted(User $applicant): void
     {
-        if (!config('services.account_verification.reviewer_authorization_approved', false)) {
-            return;
-        }
-
-        $reviewerIds = array_unique(array_map('intval', (array) config('services.account_verification.reviewer_user_ids', [])));
+        $reviewerIds = app(AccountReviewerAuthorization::class)->reviewerIds();
         $link = route('admin.account-verification.show', $applicant, false);
+        $notified = false;
         foreach (User::query()->whereIn('id', $reviewerIds)->get() as $reviewer) {
             if (!$reviewer->canReviewAccountVerification()) {
                 continue;
             }
-            Notification::firstOrCreate([
+            $notified = true;
+            $notice = Notification::firstOrCreate([
                 'user_id' => $reviewer->id,
                 'type' => 'account_verification',
                 'title' => 'New student application',
@@ -31,23 +36,47 @@ class NotificationService
                 'is_read' => false,
                 'priority' => 'normal',
             ]);
+            if ($notice->wasRecentlyCreated) {
+                self::queueStudentActivityEmail($notice);
+            }
+        }
+        if (!$notified) {
+            Log::warning('Account application reviewer notification unavailable: no eligible authorized reviewer.');
         }
     }
 
     /** Notify eligible counselors about a pending request without sharing its contents. */
     public static function appointmentRequested($appointment): void
     {
-        $counselors = User::query()->where('role', 'counselor')->where('is_active', true);
+        if ($appointment->student_id) {
+            $studentNotice = Notification::firstOrCreate([
+                'user_id' => $appointment->student_id,
+                'type' => 'appointment',
+                'title' => 'Appointment request sent',
+                'link' => route('student.counseling-requests', ['appointment_id' => $appointment->id], false) . '#appointment-' . $appointment->id,
+            ], [
+                'message' => 'Your appointment request was sent. You can check its status in MAGIREM AI.',
+                'priority' => 'normal',
+                'icon' => 'calendar',
+            ]);
+            if ($studentNotice->wasRecentlyCreated) self::queueStudentActivityEmail($studentNotice);
+        }
+
+        $counselors = User::query()->whereIn('role', ['counselor', 'admin'])->where('is_active', true);
         if ($appointment->counselor_id) {
             $counselors->whereKey($appointment->counselor_id);
         }
 
-        $link = route('counselor.appointments', ['request' => $appointment->id], false);
+        $link = route('counselor.appointments', [
+            'request' => $appointment->id,
+            'appointment_event' => 'request',
+        ], false)
+            . '#appointment-' . $appointment->id;
         foreach ($counselors->get() as $counselor) {
             if (!$counselor->isApproved()) {
                 continue;
             }
-            Notification::firstOrCreate([
+            $counselorNotice = Notification::firstOrCreate([
                 'user_id' => $counselor->id,
                 'type' => 'appointment',
                 'title' => 'New appointment request',
@@ -57,6 +86,9 @@ class NotificationService
                 'is_read' => false,
                 'priority' => 'normal',
             ]);
+            if ($counselorNotice->wasRecentlyCreated) {
+                self::queueStudentActivityEmail($counselorNotice);
+            }
         }
     }
 
@@ -100,8 +132,7 @@ class NotificationService
             ? $appointment->appointment_date->copy()->setTimezone($timezone)->format('F j, Y \a\t g:i A')
             : 'the approved session time';
         $counselorName = optional($appointment->counselor)->name ?: 'your counselor';
-        $link = route('student.counseling-requests', ['appointment_id' => $appointment->id])
-            . '#appointment-' . $appointment->id;
+        $link = self::appointmentLink($appointment, false, $event);
 
         [$title, $message, $priority] = match ($event) {
             'confirmed' => [
@@ -132,19 +163,229 @@ class NotificationService
             default => throw new \InvalidArgumentException('Unsupported appointment notification event.'),
         };
 
-        return Notification::firstOrCreate(
-            [
-                'user_id' => $appointment->student_id,
-                'type' => 'appointment',
-                'title' => $title,
-                'message' => $message,
-                'link' => $link,
-            ],
-            [
-                'priority' => $priority,
-                'icon' => 'calendar',
-            ]
+        $notice = self::appointmentNotice(
+            (int) $appointment->student_id,
+            $title,
+            $message,
+            $link,
+            $priority
         );
+        if ($notice->wasRecentlyCreated) self::queueStudentActivityEmail($notice);
+
+        return $notice;
+    }
+
+    public static function appointmentRescheduled(Appointment $appointment): void
+    {
+        self::notifyStudentAppointmentTransition($appointment, 'rescheduled');
+        if (!$appointment->counselor_id) {
+            return;
+        }
+
+        $timezone = config('appointments.timezone', 'Asia/Manila');
+        $date = $appointment->appointment_date?->copy()->setTimezone($timezone)->format('F j, Y \\a\\t g:i A');
+        self::appointmentNotice(
+            (int) $appointment->counselor_id,
+            'Appointment rescheduled',
+            'An assigned counseling appointment has been moved to ' . ($date ?: 'a new schedule') . '.',
+            self::appointmentLink($appointment, true, 'rescheduled'),
+            'high'
+        );
+    }
+
+    public static function appointmentStudentReady(Appointment $appointment): void
+    {
+        if (!$appointment->counselor_id || !$appointment->student_ready_at || !$appointment->appointment_date) {
+            return;
+        }
+
+        $scheduleKey = $appointment->appointment_date->copy()->utc()->format('YmdHi');
+        self::appointmentNotice(
+            (int) $appointment->counselor_id,
+            'Student ready for consultation',
+            'A student has marked readiness for an assigned counseling appointment. Open the appointment to review its current status.',
+            self::appointmentLink($appointment, true, 'student_ready', ['scheduled_for' => $scheduleKey]),
+            'normal'
+        );
+    }
+
+    public static function appointmentReminder(Appointment $appointment, int $minutesBefore): int
+    {
+        if (!in_array($minutesBefore, [30, 5, 0], true) || !$appointment->appointment_date) {
+            return 0;
+        }
+
+        return DB::transaction(function () use ($appointment, $minutesBefore): int {
+            $locked = Appointment::query()->whereKey($appointment->id)->lockForUpdate()->first();
+            if (!$locked || $locked->status !== 'confirmed' || $locked->session_outcome !== null
+                || !$locked->student_id || !$locked->counselor_id || !$locked->appointment_date
+                || !$locked->appointment_date->equalTo($appointment->appointment_date)) {
+                return 0;
+            }
+
+            $scheduledAt = $locked->appointment_date->copy();
+            $dueAt = $scheduledAt->copy()->subMinutes($minutesBefore);
+            $now = now();
+            if ($now->lt($dueAt) || $now->gte($dueAt->copy()->addMinutes(3))) {
+                return 0;
+            }
+
+            $remaining = match ($minutesBefore) {
+                30 => 'in 30 minutes',
+                5 => 'in 5 minutes',
+                default => 'now',
+            };
+            $title = $minutesBefore === 0 ? 'Counseling appointment starting now' : "Counseling appointment {$remaining}";
+            $scheduleKey = $scheduledAt->copy()->utc()->format('YmdHi');
+            $created = 0;
+
+            foreach ([
+                [(int) $locked->student_id, false, $minutesBefore === 0
+                    ? 'Your counseling appointment is scheduled to begin now.'
+                    : "Your counseling appointment is scheduled to begin {$remaining}."],
+                [(int) $locked->counselor_id, true, $minutesBefore === 0
+                    ? 'An assigned counseling appointment is scheduled to begin now.'
+                    : "An assigned counseling appointment is scheduled to begin {$remaining}."],
+            ] as [$userId, $forCounselor, $message]) {
+                $notice = self::appointmentNotice(
+                    $userId,
+                    $title,
+                    $message,
+                    self::appointmentLink($locked, $forCounselor, 'reminder', [
+                        'reminder' => $minutesBefore,
+                        'scheduled_for' => $scheduleKey,
+                    ]),
+                    'high'
+                );
+                if ($notice->wasRecentlyCreated) {
+                    $created++;
+                }
+            }
+
+            return $created;
+        });
+    }
+
+    private static function appointmentNotice(
+        int $userId,
+        string $title,
+        string $message,
+        string $link,
+        string $priority = 'normal'
+    ): Notification {
+        $notice = Notification::firstOrCreate([
+            'user_id' => $userId,
+            'type' => 'appointment',
+            'title' => $title,
+            'link' => $link,
+        ], [
+            'message' => $message,
+            'is_read' => false,
+            'priority' => $priority,
+            'icon' => 'calendar',
+        ]);
+        if ($notice->wasRecentlyCreated) {
+            self::queueStudentActivityEmail($notice);
+        }
+
+        return $notice;
+    }
+
+    private static function appointmentLink(Appointment $appointment, bool $forCounselor, string $event, array $query = []): string
+    {
+        $revision = AppointmentStatusHistory::query()
+            ->where('appointment_id', $appointment->id)
+            ->latest('id')
+            ->value('id') ?? $appointment->updated_at?->format('YmdHis') ?? 'initial';
+
+        $route = $forCounselor ? 'counselor.appointments' : 'student.counseling-requests';
+        $parameters = array_merge([
+            'appointment_id' => $appointment->id,
+            'appointment_event' => $event,
+            'revision' => $revision,
+        ], $query);
+
+        return route($route, $parameters, false) . '#appointment-' . $appointment->id;
+    }
+
+    public static function studentCallStarted(int $studentId, int $callId, ?Appointment $appointment = null): void
+    {
+        $parameters = ['call' => $callId];
+        if ($appointment) {
+            $parameters['appointment_id'] = $appointment->id;
+        }
+        $notice = Notification::firstOrCreate([
+            'user_id' => $studentId,
+            'type' => 'call',
+            'title' => 'Call from your counselor',
+            'link' => route('student.counselor-chat', $parameters, false),
+        ], [
+            'message' => 'Your assigned counselor is trying to reach you for a scheduled consultation. Open the conversation to respond.',
+            'priority' => 'high',
+            'icon' => 'phone',
+        ]);
+        if ($notice->wasRecentlyCreated) {
+            self::queueStudentActivityEmail($notice);
+        }
+    }
+
+    private static function queueStudentActivityEmail(Notification $notice, bool $appointmentRelatedMessage = false): void
+    {
+        try {
+            if ($notice->type === 'message') {
+                $cooldownKey = 'magirem:activity-mail:message:recipient:'.(int) $notice->user_id;
+                if (!$appointmentRelatedMessage || !Cache::add($cooldownKey, true, now()->addMinutes(15))) {
+                    return;
+                }
+            }
+
+            $recipient = User::query()->select([
+                'id', 'role', 'is_active', 'approval_status', 'notification_email_enabled',
+                'notification_email_verified_at', 'notification_email',
+            ])->find($notice->user_id);
+            if (!$recipient) {
+                return;
+            }
+
+            if ($recipient->isStudent()) {
+                if (!in_array($notice->type, ['call', 'appointment'], true)
+                    && !($notice->type === 'message' && $appointmentRelatedMessage
+                        && $recipient->is_active && $recipient->isApproved()
+                        && $recipient->notification_email_enabled && $recipient->notification_email_verified_at
+                        && preg_match('/^[^@\s]+@(?:gmail\.com|googlemail\.com)$/i', (string) $recipient->notification_email) === 1)
+                ) {
+                    return;
+                }
+            } else {
+                if (!$recipient->is_active || !$recipient->isApproved()
+                    || !$recipient->notification_email_enabled || !$recipient->notification_email_verified_at
+                    || preg_match('/^[^@\s]+@(?:gmail\.com|googlemail\.com)$/i', (string) $recipient->notification_email) !== 1
+                ) {
+                    return;
+                }
+                if ($notice->type === 'account_verification') {
+                    if (!$recipient->canReviewAccountVerification()) {
+                        return;
+                    }
+                } elseif (in_array($notice->type, ['appointment', 'message'], true)
+                    && ($notice->type !== 'message' || $appointmentRelatedMessage)
+                    && ($recipient->isCounselor() || $recipient->isAdmin())
+                ) {
+                    // Deliver only generic notices addressed to authorized guidance staff.
+                } else {
+                    return;
+                }
+            }
+
+            SendStudentActivityEmail::dispatch(
+                (int) $notice->id,
+                now()->addDay()->toIso8601String(),
+                $appointmentRelatedMessage,
+            );
+        } catch (Throwable) {
+            // An email queue problem must never roll back an appointment or call.
+            Log::warning('Unable to queue student activity email.', ['notification_id' => $notice->id]);
+        }
     }
     /**
      * Notify multiple users
@@ -274,9 +515,9 @@ class NotificationService
             $appointment->counselor_id,
             'appointment',
             'Appointment Confirmed',
-            "Your appointment with {$appointment->student->name} has been confirmed",
+            'An assigned counseling appointment is now confirmed.',
             'normal',
-            route('counselor.appointments'),
+            self::appointmentLink($appointment, true, 'confirmed'),
             '✅'
         );
     }
@@ -293,9 +534,9 @@ class NotificationService
             $appointment->counselor_id,
             'appointment',
             'Appointment Completed',
-            "Your appointment with {$appointment->student->name} has been marked as complete",
+            'The verified outcome for an assigned counseling appointment was recorded.',
             'normal',
-            route('counselor.appointments'),
+            self::appointmentLink($appointment, true, 'completed'),
             '✅'
         );
     }
@@ -312,9 +553,9 @@ class NotificationService
             $appointment->counselor_id,
             'appointment',
             'Appointment Cancelled',
-            "Your appointment with {$appointment->student->name} has been cancelled.",
+            'An assigned counseling appointment was cancelled.',
             'high',
-            route('counselor.appointments'),
+            self::appointmentLink($appointment, true, 'cancelled'),
             'calendar'
         );
     }
@@ -331,9 +572,9 @@ class NotificationService
                 $appointment->counselor_id,
                 'appointment',
                 'Appointment outcome recorded',
-                "The appointment with {$appointment->student->name} was recorded as not held.",
+                'An assigned counseling appointment was recorded as not held after counselor verification.',
                 'normal',
-                route('counselor.appointments'),
+                self::appointmentLink($appointment, true, 'failed'),
                 'calendar'
             );
         }
@@ -348,11 +589,11 @@ class NotificationService
 
         if (!$sender || !$recipient) return;
 
-        $link = $sender->role === 'counselor' 
-            ? route('student.counselor-chat') 
-            : route('counselor.chat', ['studentId' => $senderId]);
+        $link = in_array($sender->role, ['counselor', 'admin'], true)
+            ? route('student.counselor-chat', [], false)
+            : route('counselor.chat', ['studentId' => $senderId], false);
 
-        self::notify(
+        $notice = self::notify(
             $recipientId,
             'message',
             "New message from {$senderName}",
@@ -361,6 +602,19 @@ class NotificationService
             $link,
             '💬'
         );
+        $studentId = $sender->isStudent() ? (int) $sender->id : (int) $recipient->id;
+        $counselorId = $sender->isStudent() ? (int) $recipient->id : (int) $sender->id;
+        $isGuidanceParticipant = ($sender->isStudent() && ($recipient->isCounselor() || $recipient->isAdmin()))
+            || ($recipient->isStudent() && ($sender->isCounselor() || $sender->isAdmin()));
+        $hasConfirmedAppointment = $isGuidanceParticipant && Appointment::query()
+            ->where('student_id', $studentId)
+            ->where('counselor_id', $counselorId)
+            ->where('status', 'confirmed')
+            ->exists();
+
+        if ($hasConfirmedAppointment) {
+            self::queueStudentActivityEmail($notice, true);
+        }
     }
 
     /**

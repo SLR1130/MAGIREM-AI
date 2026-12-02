@@ -22,6 +22,9 @@ namespace Illuminate\Support\Facades {
 namespace {
     function auth() { return new class { public function id() { return 42; } }; }
     function app($class) {
+        if ($class === \App\Services\HybridDemoAuthorization::class) {
+            return new class { public function allows($subject): bool { return false; } };
+        }
         return new class {
             public function decisionForAuthenticatedSubject($subject) {
                 return new class {

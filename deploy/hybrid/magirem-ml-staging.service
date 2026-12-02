@@ -1,0 +1,33 @@
+[Unit]
+Description=MAGIREM staging ML service (offline model assets, loopback only)
+After=network.target
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=magirem-staging
+Group=magirem-staging
+WorkingDirectory=/var/www/magirem-staging/ml_service
+EnvironmentFile=/etc/magirem-staging/ml.env
+Environment=PYTHONUNBUFFERED=1
+ExecStartPre=/var/www/magirem-staging/.venv/bin/python deployment_preflight.py --primary-root /opt/magirem-models/primary --go-root /opt/magirem-models/goemotions --manifest /var/www/magirem-staging/deploy/hybrid/model_assets.json --require-service-config
+# One worker limits model replication. Re-benchmark before increasing concurrency.
+ExecStart=/var/www/magirem-staging/.venv/bin/gunicorn --bind 127.0.0.1:5018 --workers 1 --threads 2 --timeout 190 --access-logfile - phase4a_secure_api:app
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=240
+TimeoutStopSec=30
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+CPUAccounting=true
+MemoryAccounting=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/magirem-staging
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

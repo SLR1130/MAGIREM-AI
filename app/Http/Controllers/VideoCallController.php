@@ -5,14 +5,37 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use App\Services\AppointmentLifecycleService;
+use App\Services\NotificationService;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class VideoCallController extends Controller
 {
+    public function ice(Request $request)
+    {
+        abort_unless($request->user()?->isApproved(), 403);
+
+        $servers = config('services.video_calls.ice_servers', []);
+        $secret = config('services.video_calls.turn_shared_secret');
+        $urls = config('services.video_calls.turn_urls', []);
+
+        if (is_string($secret) && $secret !== '' && !empty($urls)) {
+            $username = (now()->timestamp + 3600) . ':' . $request->user()->id;
+            $servers[] = [
+                'urls' => $urls,
+                'username' => $username,
+                'credential' => base64_encode(hash_hmac('sha1', $username, $secret, true)),
+            ];
+        }
+
+        return response()->json(['ice_servers' => $servers]);
+    }
+
     public function create(Request $request)
     {
         $user = $request->user();
 
-        abort_unless($user && (string) $user->role === 'counselor', 403);
+        abort_unless($user && in_array((string) $user->role, ['counselor', 'admin'], true), 403);
 
         $data = $request->validate([
             'callee_id' => ['required', 'integer', 'exists:users,id'],
@@ -25,7 +48,7 @@ class VideoCallController extends Controller
         $appointment = app(AppointmentLifecycleService::class)
             ->findCallableAppointment((int) $user->id, $calleeId);
 
-        abort_unless($appointment, 403, 'A confirmed appointment is required during its scheduled call window.');
+        abort_unless($appointment, 403, 'An unresolved confirmed appointment is required before its review period ends.');
 
         DB::table('video_calls')
             ->where('caller_id', $user->id)
@@ -46,6 +69,13 @@ class VideoCallController extends Controller
             'updated_at' => now(),
         ]);
 
+        try {
+            NotificationService::studentCallStarted($calleeId, (int) $callId, $appointment);
+        } catch (Throwable) {
+            // A notification failure must not prevent the actual call from ringing.
+            Log::warning('Unable to create student call notification.', ['call_id' => $callId]);
+        }
+
         return response()->json([
             'success' => true,
             'call' => $this->serializeCall($callId, $user->id),
@@ -55,6 +85,12 @@ class VideoCallController extends Controller
     public function incoming(Request $request)
     {
         $user = $request->user();
+
+        DB::table('video_calls')
+            ->where('callee_id', $user->id)
+            ->where('status', 'ringing')
+            ->where('created_at', '<', now()->subMinutes(2))
+            ->update(['status' => 'ended', 'ended_at' => now(), 'updated_at' => now()]);
 
         $call = DB::table('video_calls')
             ->where('callee_id', $user->id)
@@ -71,7 +107,11 @@ class VideoCallController extends Controller
 
     public function show(Request $request, int $callId)
     {
-        $this->authorizeParticipant($request, $callId);
+        $call = $this->authorizeParticipant($request, $callId);
+        if ($call->status === 'ringing' && \Carbon\Carbon::parse($call->created_at)->lt(now()->subMinutes(2))) {
+            DB::table('video_calls')->where('id', $callId)->where('status', 'ringing')
+                ->update(['status' => 'ended', 'ended_at' => now(), 'updated_at' => now()]);
+        }
 
         return response()->json([
             'success' => true,
@@ -84,15 +124,23 @@ class VideoCallController extends Controller
         $call = $this->authorizeParticipant($request, $callId);
 
         abort_unless((int) $call->callee_id === (int) $request->user()->id, 403);
+        abort_if(\Carbon\Carbon::parse($call->created_at)->lt(now()->subMinutes(2)), 409, 'This call has expired. Ask the counselor to call again.');
         abort_unless($call->status === 'ringing', 409, 'This call is no longer ringing.');
 
-        DB::table('video_calls')
+        // The caller may end the call while the student is granting camera
+        // permission. Only accept a still-ringing, unexpired call so a late
+        // response cannot resurrect an ended session.
+        $accepted = DB::table('video_calls')
             ->where('id', $callId)
+            ->where('status', 'ringing')
+            ->where('created_at', '>=', now()->subMinutes(2))
             ->update([
                 'status' => 'accepted',
                 'accepted_at' => now(),
                 'updated_at' => now(),
             ]);
+
+        abort_unless($accepted === 1, 409, 'This call is no longer ringing. Ask the counselor to call again.');
 
         return response()->json([
             'success' => true,
@@ -140,14 +188,42 @@ class VideoCallController extends Controller
 
         $data = $request->validate([
             'type' => ['required', 'in:offer,answer,ice'],
-            'payload' => ['required'],
+            'payload' => ['required', 'array'],
         ]);
+
+        if (in_array($data['type'], ['offer', 'answer'], true)) {
+            $encodedSdp = $data['payload']['sdp_base64'] ?? null;
+            if (is_string($encodedSdp)) {
+                $sdp = base64_decode($encodedSdp, true);
+            } else {
+                // Older open tabs send SDP as text, which TrimStrings may strip
+                // at the final line ending. Restore its required CRLF terminator.
+                $legacySdp = $data['payload']['sdp'] ?? null;
+                $sdp = is_string($legacySdp) && $legacySdp !== ''
+                    ? rtrim($legacySdp, "\r\n") . "\r\n"
+                    : false;
+            }
+
+            abort_unless(
+                ($data['payload']['type'] ?? null) === $data['type']
+                    && is_string($sdp)
+                    && trim($sdp) !== ''
+                    && strlen($sdp) <= 200000,
+                422,
+                'The session description is invalid.'
+            );
+
+            $data['payload'] = [
+                'type' => $data['type'],
+                'sdp' => $sdp,
+            ];
+        }
 
         DB::table('video_call_signals')->insert([
             'video_call_id' => $callId,
             'user_id' => $request->user()->id,
             'type' => $data['type'],
-            'payload' => json_encode($data['payload'], JSON_UNESCAPED_SLASHES),
+            'payload' => json_encode($data['payload'], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
             'created_at' => now(),
             'updated_at' => now(),
         ]);

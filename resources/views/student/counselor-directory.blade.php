@@ -586,6 +586,33 @@
     padding:18px;
 }
 
+.cd-profile-modal { position:fixed;inset:0;z-index:8100;display:none;align-items:center;justify-content:center;padding:clamp(10px,3vw,24px);background:rgba(8,24,19,.62);backdrop-filter:blur(8px); }
+.cd-profile-modal.open { display:flex; }
+.cd-profile-dialog { width:min(760px,96vw);max-height:min(88dvh,820px);overflow:auto;border:1px solid rgba(230,241,235,.8);border-radius:20px;background:#fffefa;box-shadow:0 28px 84px rgba(8,24,19,.32);overscroll-behavior:contain; }
+.cd-profile-head { position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid var(--cd-line);background:rgba(255,254,250,.97);backdrop-filter:blur(10px); }
+.cd-profile-head h2 { margin:0;color:var(--cd-forest);font-size:15px;font-weight:820; }
+.cd-profile-content { padding:clamp(16px,3vw,24px); }
+.cd-profile-identity { display:flex;align-items:center;gap:16px;min-width:0;padding:0 0 18px;border-bottom:1px solid var(--cd-line); }
+.cd-profile-identity > div:last-child { min-width:0;overflow-wrap:break-word;word-break:normal; }
+.cd-profile-avatar { width:82px;height:82px;flex:0 0 82px;display:grid;place-items:center;overflow:hidden;border:3px solid var(--cd-mint);border-radius:50%;background:#e8f3ec;color:var(--cd-forest);font-size:27px;font-weight:800; }
+.cd-profile-avatar img { width:100%;height:100%;object-fit:cover; }
+.cd-profile-identity h3 { margin:0;color:var(--cd-forest);font-size:clamp(19px,3vw,25px);line-height:1.18; }
+.cd-profile-identity p { margin:5px 0 0;color:var(--cd-muted);font-size:13px;line-height:1.45; }
+.cd-profile-status { display:inline-flex;align-items:center;gap:7px;margin-top:9px;padding:5px 9px;border-radius:999px;background:var(--cd-mint);color:var(--cd-forest);font-size:11px;font-weight:750; }
+.cd-profile-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px; }
+.cd-profile-item { min-width:0;padding:13px;border:1px solid var(--cd-line);border-radius:13px;background:#fff; }
+.cd-profile-item--wide { grid-column:1/-1; }
+.cd-profile-item h4 { margin:0 0 6px;color:var(--cd-forest);font-size:12px;font-weight:800; }
+.cd-profile-item p { margin:0;color:#48665a;font-size:13px;line-height:1.58;white-space:pre-line;overflow-wrap:anywhere; }
+.cd-profile-chips { display:flex;flex-wrap:wrap;gap:6px; }
+.cd-profile-chip { display:inline-flex;align-items:center;min-height:28px;padding:4px 9px;border:1px solid #c9ded2;border-radius:999px;background:#eff7f2;color:#255944;font-size:11px;line-height:1.25; }
+.cd-profile-note { margin-top:14px;padding:12px 14px;border-left:3px solid #236b55;border-radius:0 10px 10px 0;background:#edf5ef;color:#365f4d;font-size:12px;line-height:1.55; }
+.cd-profile-actions { display:flex;flex-wrap:wrap;gap:8px;margin-top:17px; }
+.cd-profile-actions .cd-card-action { flex:1 1 180px; }
+.cd-profile-modal :focus-visible { outline:3px solid #4c9673;outline-offset:3px; }
+@media(max-width:560px){.cd-profile-modal{padding:8px}.cd-profile-dialog{width:100%;max-height:94dvh;border-radius:16px}.cd-profile-grid{grid-template-columns:minmax(0,1fr)}.cd-profile-item--wide{grid-column:auto}.cd-profile-identity{align-items:flex-start}.cd-profile-avatar{width:66px;height:66px;flex-basis:66px}.cd-profile-actions{flex-direction:column}.cd-profile-actions .cd-card-action{width:100%;min-height:44px}}
+@media(prefers-reduced-motion:reduce){.cd-profile-modal *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
 .cd-selected-counselor {
     display:flex;
     align-items:center;
@@ -773,21 +800,29 @@
         @forelse($counselors as $counselor)
             @php
                 $status = strtolower($counselor->status ?? 'offline');
-                $specialization = $counselor->specialization ?? 'Student wellness counseling';
-                $experience = $counselor->years_of_experience
-                    ? $counselor->years_of_experience . ' years'
-                    : 'Not specified';
-                $availability = is_string($counselor->availability_schedule ?? null)
-                    ? $counselor->availability_schedule
-                    : 'By schedule';
-                $bio = $counselor->bio ?: 'University counselor available to support students with personal, academic, and emotional concerns.';
+                $staffProfile = (array) ($counselor->professional_profile ?? []);
+                $specialization = $counselor->specialization;
+                $experience = $counselor->years_of_experience ? $counselor->years_of_experience . ' years' : null;
+                $availability = filled($counselor->availability_schedule) ? $counselor->availability_schedule : null;
+                $bio = filled($counselor->bio) ? $counselor->bio : null;
+                $designation = filled($counselor->staff_position)
+                    ? $counselor->staff_position
+                    : ($counselor->role === 'admin' ? 'Head Counselor' : 'Guidance personnel');
+                $institutionalAddress = strtolower((string) ($counselor->institutional_email ?? ''));
+                $verifiedInstitution = $counselor->institutional_verified_at && str_ends_with($institutionalAddress, '@minsu.edu.ph');
+                $serviceLabels = ['academic_guidance' => 'Academic guidance', 'student_wellbeing' => 'Student wellbeing support', 'referral_support' => 'Referral support', 'appointment_consultation' => 'Scheduled consultation'];
+                $methodLabels = ['in_person' => 'In person', 'secure_chat' => 'MAGIREM secure chat', 'scheduled_video' => 'Scheduled video call'];
+                $services = collect((array) ($staffProfile['service_types'] ?? []))->map(fn ($value) => $serviceLabels[$value] ?? null)->filter()->values();
+                $areas = collect((array) ($staffProfile['areas_of_support'] ?? []))->filter(fn ($value) => is_string($value) && trim($value) !== '')->values();
+                $methods = collect((array) ($staffProfile['consultation_methods'] ?? []))->map(fn ($value) => $methodLabels[$value] ?? null)->filter()->values();
+                $isFacilitator = str_contains(strtolower((string) $counselor->staff_position), 'facilitator');
             @endphp
 
             <article class="cd-card">
                 <div class="cd-card-top">
                     <div class="cd-avatar">
-                        @if($counselor->profile_picture)
-                            <img src="{{ asset($counselor->profile_picture) }}" alt="{{ $counselor->name }}">
+                        @if($counselor->profile_picture_url)
+                            <img src="{{ $counselor->profile_picture_url }}" alt="{{ $counselor->name }}">
                         @else
                             {{ strtoupper(substr($counselor->name, 0, 1)) }}
                         @endif
@@ -795,7 +830,8 @@
 
                     <div class="cd-card-name">
                         <h4>{{ $counselor->name }}</h4>
-                        <p>{{ $specialization }}</p>
+                        <span class="cd-status">{{ $designation }}</span>
+                        @if($specialization)<p>{{ $specialization }}</p>@endif
 
                         <span class="cd-status">
                             <span class="cd-status-dot {{ $status }}"></span>
@@ -805,7 +841,9 @@
                 </div>
 
                 <div class="cd-card-body">
+                    @if($experience || $availability)
                     <div class="cd-info-grid">
+                        @if($experience)
                         <div class="cd-info">
                             <span>
                                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -815,7 +853,8 @@
                             </span>
                             <strong>{{ $experience }}</strong>
                         </div>
-
+                        @endif
+                        @if($availability)
                         <div class="cd-info">
                             <span>
                                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -825,12 +864,17 @@
                             </span>
                             <strong>{{ $availability }}</strong>
                         </div>
+                        @endif
                     </div>
+                    @endif
 
-                    <p class="cd-bio">{{ $bio }}</p>
+                    @if($bio)<p class="cd-bio">{{ $bio }}</p>@endif
                 </div>
 
                 <div class="cd-card-actions">
+                    <button type="button" class="cd-card-action" data-profile-template="counselorProfile-{{ $counselor->id }}" aria-haspopup="dialog" aria-controls="counselorProfileModal" onclick="openCounselorProfile(this)">
+                        View profile
+                    </button>
                     <a href="{{ route('student.counselor-chat') }}" class="cd-card-action">
                         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 10h.01M12 10h.01M16 10h.01M21 12c0 4-4 7-9 7-1.4 0-2.8-.25-4-.72L3 19l1.3-3.4A6.3 6.3 0 013 12c0-4 4-7 9-7s9 3 9 7z"/>
@@ -851,6 +895,72 @@
                         Request support
                     </button>
                 </div>
+
+                <template id="counselorProfile-{{ $counselor->id }}">
+                    <div class="cd-profile-identity">
+                        <div class="cd-profile-avatar">
+                            @if($counselor->profile_picture_url)
+                                <img src="{{ $counselor->profile_picture_url }}" alt="">
+                            @else
+                                {{ strtoupper(substr($counselor->name, 0, 1)) }}
+                            @endif
+                        </div>
+                        <div>
+                            <h3>{{ $counselor->name }}</h3>
+                            <p>{{ $designation }}</p>
+                            <span class="cd-profile-status"><span class="cd-status-dot {{ $status }}"></span>{{ ucfirst($status) }}</span>
+                        </div>
+                    </div>
+                    <div class="cd-profile-grid">
+                        @if($verifiedInstitution)
+                            <section class="cd-profile-item"><h4>Institution</h4><p>Mindoro State University</p></section>
+                        @endif
+                        @if(filled($counselor->campus))
+                            <section class="cd-profile-item"><h4>Assigned campus</h4><p>{{ $counselor->campus }}</p></section>
+                        @endif
+                        @if(filled($staffProfile['department'] ?? null))
+                            <section class="cd-profile-item"><h4>Department</h4><p>{{ $staffProfile['department'] }}</p></section>
+                        @endif
+                        @if($specialization)
+                            <section class="cd-profile-item"><h4>Professional focus</h4><p>{{ $specialization }}</p></section>
+                        @endif
+                        @if(filled($counselor->bio))
+                            <section class="cd-profile-item cd-profile-item--wide"><h4>About</h4><p>{{ $counselor->bio }}</p></section>
+                        @endif
+                        @if(filled($staffProfile['education'] ?? null))
+                            <section class="cd-profile-item cd-profile-item--wide"><h4>Educational background</h4><p>{{ $staffProfile['education'] }}</p></section>
+                        @endif
+                        <section class="cd-profile-item cd-profile-item--wide"><h4>Verified professional qualifications</h4><p>No independently verified qualifications are recorded in MAGIREM.</p></section>
+                        @if(filled($staffProfile['qualification_claims'] ?? null))
+                            <section class="cd-profile-item cd-profile-item--wide"><h4>Staff-provided training or qualifications · not verified</h4><p>{{ $staffProfile['qualification_claims'] }}</p></section>
+                        @endif
+                        @if($services->isNotEmpty())
+                            <section class="cd-profile-item"><h4>Service types</h4><div class="cd-profile-chips">@foreach($services as $service)<span class="cd-profile-chip">{{ $service }}</span>@endforeach</div></section>
+                        @endif
+                        @if($areas->isNotEmpty())
+                            <section class="cd-profile-item"><h4>Areas of support</h4><div class="cd-profile-chips">@foreach($areas as $area)<span class="cd-profile-chip">{{ $area }}</span>@endforeach</div></section>
+                        @endif
+                        @if($availability)
+                            <section class="cd-profile-item"><h4>Consultation hours and availability</h4><p>{{ $availability }}</p></section>
+                        @endif
+                        @if($methods->isNotEmpty())
+                            <section class="cd-profile-item"><h4>Consultation methods</h4><div class="cd-profile-chips">@foreach($methods as $method)<span class="cd-profile-chip">{{ $method }}</span>@endforeach</div></section>
+                        @endif
+                        @if(filled($staffProfile['professional_contact_email'] ?? null))
+                            <section class="cd-profile-item"><h4>Institutional contact</h4><p><a href="mailto:{{ $staffProfile['professional_contact_email'] }}">{{ $staffProfile['professional_contact_email'] }}</a></p></section>
+                        @endif
+                        @if(filled($staffProfile['scope_limitations'] ?? null))
+                            <section class="cd-profile-item cd-profile-item--wide"><h4>Scope and limitations</h4><p>{{ $staffProfile['scope_limitations'] }}</p></section>
+                        @endif
+                    </div>
+                    @if($isFacilitator)
+                        <p class="cd-profile-note">Guidance facilitators provide non-clinical student support and referral information. They do not provide diagnosis, psychotherapy, or clinical treatment.</p>
+                    @endif
+                    <div class="cd-profile-actions">
+                        <a href="{{ route('student.counselor-chat') }}" class="cd-card-action">Open chat</a>
+                        <button type="button" class="cd-card-action primary" data-counselor-id="{{ $counselor->id }}" data-counselor-name="{{ $counselor->name }}" onclick="closeCounselorProfile();openRequestModal(this)">Request support</button>
+                    </div>
+                </template>
             </article>
         @empty
             <div class="cd-empty">
@@ -867,6 +977,18 @@
             </div>
         @endforelse
     </section>
+
+    <div class="cd-profile-modal" id="counselorProfileModal" aria-hidden="true">
+        <section class="cd-profile-dialog" role="dialog" aria-modal="true" aria-labelledby="counselorProfileTitle" tabindex="-1">
+            <header class="cd-profile-head">
+                <h2 id="counselorProfileTitle">Guidance personnel profile</h2>
+                <button type="button" class="cd-modal-close" data-profile-close aria-label="Close guidance personnel profile">
+                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </header>
+            <div class="cd-profile-content" id="counselorProfileContent"></div>
+        </section>
+    </div>
 
     <section class="cd-guide">
         <article class="cd-guide-card">
@@ -915,6 +1037,15 @@
                 @csrf
                 <input type="hidden" id="counselor_id" name="counselor_id">
 
+                @if($errors->any())
+                    <div class="cd-request-feedback" role="alert" style="padding:12px 14px;border:1px solid #d79b99;border-radius:12px;background:#fff4f3;color:#8e3936;font-size:14px;line-height:1.5">
+                        <strong>Request not sent. Please check:</strong>
+                        <ul style="margin:6px 0 0;padding-left:20px">
+                            @foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach
+                        </ul>
+                    </div>
+                @endif
+
                 <div class="cd-selected-counselor">
                     <span id="requestCounselorInitial">C</span>
                     <span>
@@ -927,23 +1058,23 @@
                     <label for="request_category">Category of concern</label>
                     <select name="category" id="request_category" required>
                         <option value="">Select a category</option>
-                        <option value="academic">Academic Stress</option>
-                        <option value="anxiety">Anxiety</option>
-                        <option value="personal">Personal Issues</option>
-                        <option value="emotional">Emotional Concerns</option>
-                        <option value="relationships">Relationships</option>
-                        <option value="other">Other</option>
+                        <option value="academic" @selected(old('category') === 'academic')>Academic Stress</option>
+                        <option value="anxiety" @selected(old('category') === 'anxiety')>Anxiety</option>
+                        <option value="personal" @selected(old('category') === 'personal')>Personal Issues</option>
+                        <option value="emotional" @selected(old('category') === 'emotional')>Emotional Concerns</option>
+                        <option value="relationships" @selected(old('category') === 'relationships')>Relationships</option>
+                        <option value="other" @selected(old('category') === 'other')>Other</option>
                     </select>
                 </div>
 
                 <div class="cd-field">
                     <label for="request_description">What would you like support with?</label>
-                    <textarea name="description" id="request_description" required placeholder="Describe your situation in a few sentences..."></textarea>
+                    <textarea name="description" id="request_description" required minlength="10" placeholder="Describe your situation in a few sentences...">{{ old('description') }}</textarea>
                 </div>
 
                 <div class="cd-field">
                     <label for="request_preferred_date">Preferred date <span style="color:#83948C;font-weight:600">(optional)</span></label>
-                    <input type="date" name="preferred_date" id="request_preferred_date">
+                    <input type="date" name="preferred_date" id="request_preferred_date" min="{{ now()->timezone(config('appointments.timezone'))->addDay()->format('Y-m-d') }}" value="{{ old('preferred_date') }}">
                 </div>
 
                 <div class="cd-modal-actions">
@@ -956,6 +1087,38 @@
 </div>
 
 <script>
+let counselorProfileReturnFocus = null;
+let counselorProfilePreviousOverflow = '';
+
+function openCounselorProfile(button) {
+    const modal = document.getElementById('counselorProfileModal');
+    const template = document.getElementById(button.dataset.profileTemplate);
+    if (!modal || !template) return;
+
+    counselorProfileReturnFocus = button;
+    document.getElementById('counselorProfileContent').replaceChildren(template.content.cloneNode(true));
+    counselorProfilePreviousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden', 'false');
+    modal.querySelector('[data-profile-close]').focus();
+}
+
+function closeCounselorProfile() {
+    const modal = document.getElementById('counselorProfileModal');
+    if (!modal || !modal.classList.contains('open')) return;
+    modal.classList.remove('open');
+    modal.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = counselorProfilePreviousOverflow;
+    document.getElementById('counselorProfileContent').replaceChildren();
+    counselorProfileReturnFocus?.focus();
+}
+
+document.querySelector('[data-profile-close]').addEventListener('click', closeCounselorProfile);
+document.getElementById('counselorProfileModal').addEventListener('click', function(event) {
+    if (event.target === this) closeCounselorProfile();
+});
+
 function openRequestModal(button) {
     const id = button.dataset.counselorId;
     const name = button.dataset.counselorName || 'Counselor';
@@ -980,8 +1143,34 @@ document.getElementById('requestModal').addEventListener('click', function(event
 });
 
 document.addEventListener('keydown', function(event) {
-    if (event.key === 'Escape') closeRequestModal();
+    const profileModal = document.getElementById('counselorProfileModal');
+    if (profileModal.classList.contains('open') && event.key === 'Tab') {
+        const focusable = Array.from(profileModal.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'));
+        if (focusable.length) {
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first.focus();
+            }
+        }
+        return;
+    }
+    if (event.key === 'Escape') {
+        if (profileModal.classList.contains('open')) closeCounselorProfile();
+        else closeRequestModal();
+    }
 });
+
+@if($errors->any() && old('counselor_id'))
+document.addEventListener('DOMContentLoaded', function () {
+    const selected = document.querySelector('[data-counselor-id="{{ (int) old('counselor_id') }}"]');
+    if (selected) openRequestModal(selected);
+});
+@endif
 </script>
 
 @endsection

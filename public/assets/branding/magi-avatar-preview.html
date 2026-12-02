@@ -4,7 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>MAGI avatar motion preview</title>
-    <link rel="stylesheet" href="../../css/magi-avatar.css">
+    <link rel="stylesheet" href="../../css/magi-avatar.css?v=atlas3">
+    <script src="../../js/magi-sprite.js?v=atlas6" defer></script>
     <style>
         * { box-sizing: border-box; }
         body { margin: 0; padding: 24px; background: #f5f8f5; color: #173f33; font: 15px/1.5 system-ui, sans-serif; }
@@ -29,7 +30,7 @@
 <body>
 <main>
     <h1>MAGI living-avatar preview</h1>
-    <p class="note">One static header emblem; one clipped, frame-stepped mascot beside an assistant message. Use the controls to preview request states.</p>
+    <p class="note">Preview the same artwork and renderer used in MAGI chat. These buttons do not contact the AI service.</p>
     <section class="demo-chat" aria-label="MAGI avatar preview">
         <header class="demo-header">
             <img src="magi-avatar-static.png" width="42" height="42" alt="">
@@ -40,17 +41,17 @@
                 <span class="demo-avatar">
                     <span class="magi-avatar magi-avatar--sm is-visible" data-magi-avatar data-state="idle" data-animated="true" role="img" aria-label="MAGI AI companion">
                         <img class="magi-avatar__static" src="magi-avatar-static.png" width="31" height="31" alt="" aria-hidden="true">
-                        <span class="magi-avatar__motion" aria-hidden="true">
-                            <img class="magi-avatar__frames" src="magi-sprite.png" width="248" height="31" alt="" aria-hidden="true">
-                        </span>
+                        <span class="magi-avatar__motion" aria-hidden="true"><canvas class="magi-avatar__canvas" width="31" height="31" data-sprite-src="/assets/branding/magi-sprite-normalized.png"></canvas></span>
                     </span>
                 </span>
                 <div class="demo-bubble">Hi. I'm here with you. What would feel helpful to talk through?</div>
             </article>
             <div class="demo-tools" aria-label="Avatar animation state controls">
+                <button type="button" data-avatar-state="welcome">Welcome</button>
                 <button type="button" data-avatar-state="idle">Calm / idle</button>
                 <button type="button" data-avatar-state="thinking">Thinking</button>
                 <button type="button" data-avatar-state="responding">Reply arrives</button>
+                <button type="button" data-avatar-state="error">Service unavailable</button>
             </div>
         </div>
     </section>
@@ -59,11 +60,6 @@
     const avatar = document.querySelector('[data-magi-avatar]');
     document.querySelectorAll('[data-avatar-state]').forEach(button => {
         button.addEventListener('click', () => { avatar.dataset.state = button.dataset.avatarState; });
-    });
-    document.addEventListener('animationend', event => {
-        if (event.animationName === 'magi-avatar-frames' && avatar.dataset.state === 'responding') {
-            avatar.dataset.state = 'idle';
-        }
     });
 </script>
 </body>

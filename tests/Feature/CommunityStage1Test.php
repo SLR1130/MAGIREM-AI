@@ -267,8 +267,8 @@ class CommunityStage1Test extends TestCase
         ])->assertOk();
 
         $post->refresh();
-        $this->assertSame('pending', $post->moderation_status);
-        $this->assertFalse($post->is_approved);
+        $this->assertSame('approved', $post->moderation_status);
+        $this->assertTrue($post->is_approved);
         $this->assertSame('forest-dots', $post->post_style['background']);
     }
 
@@ -500,15 +500,45 @@ class CommunityStage1Test extends TestCase
         $this->assertDatabaseHas('community_reports', ['reporter_id' => $reporter->id, 'reportable_type' => 'comment', 'reportable_id' => $comment->id]);
     }
 
+    public function test_new_reports_notify_only_eligible_admins_without_disclosing_report_details(): void
+    {
+        $author = $this->consentingStudent();
+        $reporter = $this->consentingStudent();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $inactive = User::factory()->create(['role' => 'admin', 'is_active' => false]);
+        $counselor = User::factory()->create(['role' => 'counselor']);
+        $post = CommunityMessage::create(['user_id' => $author->id, 'message' => 'Private synthetic report target', 'category' => 'general', 'is_anonymous' => true, 'is_approved' => true, 'moderation_status' => 'approved']);
+        $payload = ['type' => 'post', 'target_id' => $post->id, 'reason' => 'spam'];
+
+        $this->actingAs($reporter)->post(route('student.community.report'), $payload)->assertRedirect();
+        $this->actingAs($reporter)->post(route('student.community.report'), $payload)->assertRedirect();
+
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $admin->id,
+            'from_user_id' => null,
+            'type' => 'community_report',
+            'message' => 'A new community report is ready for review.',
+            'link' => route('admin.community-reports', [], false),
+        ]);
+        $this->assertSame(1, \App\Models\Notification::where('type', 'community_report')->count());
+        $this->assertDatabaseMissing('notifications', ['user_id' => $inactive->id, 'type' => 'community_report']);
+        $this->assertDatabaseMissing('notifications', ['user_id' => $counselor->id, 'type' => 'community_report']);
+    }
+
     public function test_post_edit_is_owner_only_and_delete_removes_it_from_public_feed(): void
     {
         $owner = $this->consentingStudent();
         $other = $this->consentingStudent();
+        $admin = User::factory()->create(['role' => 'admin']);
         $post = CommunityMessage::create(['user_id' => $owner->id, 'message' => 'Original synthetic post', 'category' => 'general', 'is_anonymous' => true, 'is_approved' => true, 'moderation_status' => 'approved']);
 
+        $this->actingAs($owner)->getJson(route('student.community.data'))->assertOk()->assertJsonPath('posts.0.is_owner', true);
+        $this->actingAs($other)->getJson(route('student.community.data'))->assertOk()->assertJsonPath('posts.0.is_owner', false);
         $this->actingAs($other)->put(route('student.community.update', $post->id), ['message' => 'Unauthorized edit', 'category' => 'general'])->assertForbidden();
+        $this->actingAs($other)->delete(route('student.community.delete', $post->id))->assertForbidden();
+        $this->actingAs($admin)->delete(route('student.community.delete', $post->id))->assertForbidden();
         $this->actingAs($owner)->put(route('student.community.update', $post->id), ['title' => 'Updated', 'message' => 'Updated synthetic post', 'category' => 'motivation'])->assertRedirect();
-        $this->assertDatabaseHas('community_messages', ['id' => $post->id, 'message' => 'Updated synthetic post', 'moderation_status' => 'pending', 'is_approved' => 0]);
+        $this->assertDatabaseHas('community_messages', ['id' => $post->id, 'message' => 'Updated synthetic post', 'moderation_status' => 'approved', 'is_approved' => 1]);
 
         $this->actingAs($owner)->delete(route('student.community.delete', $post->id))->assertRedirect();
         $this->assertDatabaseHas('community_messages', ['id' => $post->id, 'moderation_status' => 'rejected', 'is_approved' => 0]);
@@ -617,18 +647,18 @@ class CommunityStage1Test extends TestCase
 
         $pendingPost = CommunityMessage::create([
             'user_id' => $student->id,
-            'message' => 'Synthetic post awaiting moderator approval.',
+            'message' => 'Synthetic legacy post available for admin removal.',
             'category' => 'general',
             'is_approved' => false,
             'moderation_status' => 'pending',
         ]);
-        $this->actingAs($admin)->post(route('admin.community-moderation.approve', $pendingPost->id))->assertRedirect();
+        $this->actingAs($admin)->post(route('admin.community-moderation.hide', $pendingPost->id), ['reason' => 'Synthetic inappropriate-content review'])->assertRedirect();
         $this->assertDatabaseHas('community_moderation_audits', [
             'community_message_id' => $pendingPost->id,
             'moderator_id' => $admin->id,
-            'action' => 'approve',
+            'action' => 'hide',
             'from_status' => 'pending',
-            'to_status' => 'approved',
+            'to_status' => 'rejected',
         ]);
         $this->actingAs($admin)->get(route('admin.community-moderation'))->assertRedirect(route('student.community'));
     }

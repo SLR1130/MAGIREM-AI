@@ -80,6 +80,10 @@
     .scr-helper { margin:0; color:var(--scr-muted); font-size:10.5px; line-height:1.5; }
     .scr-card-links { display:flex; gap:7px; flex-wrap:wrap; }
     .scr-link { min-height:33px; display:inline-flex; align-items:center; justify-content:center; padding:0 10px; border-radius:9px; color:var(--scr-forest) !important; background:var(--scr-mint); text-decoration:none; font-size:9.5px; font-weight:800; }
+      .scr-ready-form { display:inline-flex; margin:0; }
+      .scr-ready-button { min-height:40px; padding:0 12px; border:1px solid var(--scr-emerald); border-radius:9px; color:#fff; background:var(--scr-forest); font:inherit; font-weight:800; cursor:pointer; }
+      .scr-ready-button:focus-visible { outline:3px solid var(--scr-forest); outline-offset:2px; }
+      .scr-ready-status { align-self:center; color:var(--scr-forest); font-size:10px; font-weight:800; }
     .scr-link.muted { color:var(--scr-muted) !important; background:#f2f5f3; cursor:default; }
     .scr-empty { display:flex; flex-direction:column; align-items:center; text-align:center; padding:48px 22px; border:1px dashed rgba(16,63,50,.2); border-radius:18px; background:linear-gradient(135deg,#fff,#f4f9f6); }
     .scr-empty-icon { width:52px; height:52px; display:grid; place-items:center; margin-bottom:13px; border-radius:16px; background:var(--scr-mint); color:var(--scr-forest); }
@@ -90,6 +94,8 @@
     .scr-info { margin-top:16px; padding:17px 19px; border:1px solid var(--scr-line); border-radius:15px; background:linear-gradient(135deg,#f1f8f4,#fff); }
     .scr-info strong { display:block; color:var(--scr-forest); font-size:12px; }
     .scr-info p { margin:6px 0 0; color:var(--scr-muted); font-size:10.5px; line-height:1.6; }
+    .scr-feedback { margin:0 0 16px; padding:13px 16px; border:1px solid #a4d8b8; border-radius:12px; background:#eaf7ef; color:#15563d; font-size:14px; line-height:1.5; font-weight:700; }
+    .scr-feedback-error { border-color:#e4b6a9; background:#fff3ef; color:#843b2c; }
     body.dusk-mode .scr { --scr-ivory:#0f1e19; --scr-text:#edf5f1; --scr-muted:#9fb6ab; --scr-line:rgba(237,245,241,.1); }
     body.dusk-mode .scr-summary-card, body.dusk-mode .scr-filter, body.dusk-mode .scr-card, body.dusk-mode .scr-empty { background:#152a23; }
     body.dusk-mode .scr-meta-item { background:#1b332b; }
@@ -97,7 +103,7 @@
     body.dusk-mode .scr-head h1, body.dusk-mode .scr-summary-card strong, body.dusk-mode .scr-counselor h2, body.dusk-mode .scr-meta-item strong, body.dusk-mode .scr-note-label, body.dusk-mode .scr-empty h2, body.dusk-mode .scr-info strong { color:#edf5f1; }
     @media(max-width:980px) { .scr-summary { grid-template-columns:repeat(3,minmax(0,1fr)); } }
     @media(max-width:700px) { .scr-head { align-items:flex-start; flex-direction:column; } .scr-actions { justify-content:flex-start; } .scr-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } .scr-card-head { flex-direction:column; } .scr-meta { grid-template-columns:1fr; } }
-    @media(max-width:430px) { .scr-summary { grid-template-columns:1fr 1fr; } .scr-card, .scr-empty { padding:15px; } .scr-card-foot { align-items:flex-start; flex-direction:column; } .scr-card-links, .scr-link { width:100%; } }
+      @media(max-width:430px) { .scr-summary { grid-template-columns:1fr 1fr; } .scr-card, .scr-empty { padding:15px; } .scr-card-foot { align-items:flex-start; flex-direction:column; } .scr-card-links, .scr-link, .scr-ready-form { width:100%; } .scr-ready-button { width:100%; } }
 </style>
 
 @php
@@ -111,6 +117,12 @@
 @endphp
 
 <div class="scr">
+    @if(session('success'))
+        <div class="scr-feedback" role="status" aria-live="polite">{{ session('success') }}</div>
+    @endif
+    @if(session('error'))
+        <div class="scr-feedback scr-feedback-error" role="alert">{{ session('error') }}</div>
+    @endif
     <header class="scr-head">
         <div>
             <span class="scr-eyebrow">Human support, on your terms</span>
@@ -168,6 +180,9 @@
                     $counselorName = $request->counselor->name ?? 'Awaiting counselor assignment';
                     $initial = strtoupper(substr($counselorName, 0, 1));
                     $scheduledAt = $request->scheduled_at;
+                    $statusNote = $status === 'confirmed'
+                        ? 'Your session is confirmed. Video calls may start early and remain available through the scheduled grace period.'
+                        : $request->status_note;
                 @endphp
                 <article class="scr-card status-{{ $status }}" id="appointment-{{ $request->id }}">
                     <div class="scr-card-head">
@@ -194,8 +209,22 @@
                     </div>
 
                     <div class="scr-card-foot">
-                        <p class="scr-helper">{{ $request->status_note }}</p>
+                        <p class="scr-helper">{{ $statusNote }}</p>
                         <div class="scr-card-links">
+                            @if($request->can_withdraw_readiness)
+                                <span class="scr-ready-status" role="status">You are marked ready</span>
+                                <form action="{{ route('student.appointments.readiness', $request->id) }}" method="POST" class="scr-ready-form">
+                                    @csrf
+                                    <input type="hidden" name="ready" value="0">
+                                    <button type="submit" class="scr-ready-button">Withdraw readiness</button>
+                                </form>
+                            @elseif($request->can_indicate_readiness)
+                                <form action="{{ route('student.appointments.readiness', $request->id) }}" method="POST" class="scr-ready-form">
+                                    @csrf
+                                    <input type="hidden" name="ready" value="1">
+                                    <button type="submit" class="scr-ready-button">I'm Ready</button>
+                                </form>
+                            @endif
                             @if($request->can_message)
                                 <a class="scr-link" href="{{ route('student.counselor-chat') }}">Message counselor</a>
                             @elseif($status === 'needs_review')
@@ -211,9 +240,9 @@
                             @endif
 
                             @if($request->can_call)
-                                <span class="scr-link">Video call available now</span>
+                                <span class="scr-link">Video call may start early or during the session</span>
                             @elseif($status === 'confirmed')
-                                <span class="scr-link muted">Video call opens during the session</span>
+                                <span class="scr-link muted">Video call unavailable; contact your counselor</span>
                             @endif
                         </div>
                     </div>
@@ -224,7 +253,7 @@
 
     <aside class="scr-info">
         <strong>Your privacy and choices</strong>
-        <p>Appointment updates contain only scheduling information. AI conversations, crisis details, diagnoses, and private counseling records are not included. Messaging and video access remain limited to the authorized appointment window and outcome.</p>
+        <p>If your counselor changes your schedule, the latest date and time will appear here and in your in-app notifications. Email updates depend on your settings and delivery. Appointment updates do not include private counseling records. Calls may start before the scheduled time, but require a confirmed appointment and are unavailable after its grace period or a verified outcome.</p>
     </aside>
 </div>
 @endsection

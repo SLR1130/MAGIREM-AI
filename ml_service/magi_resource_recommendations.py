@@ -1,8 +1,7 @@
-"""Loopback-only, non-persisting resource recommendation generation."""
+"""Consent-gated, non-persisting resource recommendations using Gemini."""
 import json
-import os
 
-import requests
+from gemini_bridge import GeminiBridge
 
 
 class RecommendationError(Exception):
@@ -39,10 +38,10 @@ def generate(messages, resources):
                 'type': 'array', 'maxItems': 3,
                 'items': {'type': 'object', 'additionalProperties': False,
                           'required': ['resource_id', 'topic', 'evidence', 'reason'],
-                          'properties': {'resource_id': {'type': 'integer', 'enum': ids},
-                                         'topic': {'type': 'string', 'minLength': 1, 'maxLength': 60},
-                                         'evidence': {'type': 'string', 'minLength': 4, 'maxLength': 160},
-                                         'reason': {'type': 'string', 'minLength': 1, 'maxLength': 220}}},
+                      'properties': {'resource_id': {'type': 'integer', 'enum': ids},
+                                     'topic': {'type': 'string'},
+                                     'evidence': {'type': 'string'},
+                                     'reason': {'type': 'string'}}},
             },
         },
     }
@@ -57,28 +56,28 @@ def generate(messages, resources):
         "promises, or advice about emergencies. If there is no suitable match, return "
         "an empty items array. If evidence is insufficient, return an empty items array."
     )
-    payload = {
-        'model': os.getenv('MINDCARE_OLLAMA_MODEL', 'gemma3:4b'),
-        'stream': False,
-        'format': schema,
-        'messages': [
+    request_messages = [
             {'role': 'system', 'content': system},
             {'role': 'user', 'content': json.dumps({'student_excerpts': messages, 'catalog': resources}, ensure_ascii=False)},
-        ],
-        'options': {'temperature': 0.1, 'num_predict': 450},
-    }
+        ]
+    bridge = GeminiBridge()
+    if not bridge.is_available():
+        raise RecommendationError("model_unavailable_or_invalid")
     try:
-        # Use an explicit session rather than any optional process-wide
-        # diagnostic requests.post wrapper; private prompts must not be logged.
-        with requests.Session() as session:
-            response = session.post('http://127.0.0.1:11434/api/chat', json=payload, timeout=(5, 45))
-            response.raise_for_status()
-            decoded = response.json()
+        decoded = bridge.chat(
+            request_messages,
+            temperature=0.1,
+            max_tokens=450,
+            response_schema=schema,
+            timeout=45,
+        )
         content = decoded.get('message', {}).get('content', '')
         if not isinstance(content, str) or len(content) > 6000:
             raise RecommendationError("invalid_model_response")
         result = json.loads(content)
-    except (requests.RequestException, ValueError, TypeError, AttributeError) as exc:
+    except RecommendationError:
+        raise
+    except Exception as exc:
         raise RecommendationError("model_unavailable_or_invalid") from exc
     if not isinstance(result, dict) or set(result) != {'introduction', 'items'}:
         raise RecommendationError("invalid_model_response")

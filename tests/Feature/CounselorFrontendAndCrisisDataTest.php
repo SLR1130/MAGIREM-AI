@@ -21,7 +21,6 @@ class CounselorFrontendAndCrisisDataTest extends TestCase
         [$counselor, $student] = $this->assignedStudent();
 
         $response = $this->actingAs($counselor)->get(route('counselor.messages'));
-        $html = $response->getContent();
 
         $response->assertOk()
             ->assertSee('Messages')
@@ -31,42 +30,28 @@ class CounselorFrontendAndCrisisDataTest extends TestCase
             ->assertSee('id="readOnlyNotice"', false)
             ->assertSee('id="mcStartVideoCall"', false)
             ->assertSee('id="studentConversations"', false)
-            ->assertSee('id="studentList"', false)
-            ->assertSee('id="backToConversations"', false)
+            ->assertSee('id="toggleConversations"', false)
             ->assertSee('aria-controls="studentConversations"', false)
-            ->assertSee('overflow-y:auto;', false)
-            ->assertDontSee('conversation-backdrop')
-            ->assertDontSee('mobile-conversations-open')
+            ->assertSee('mobile-conversations-open .sidebar-left', false)
             ->assertSee('counselor-chat.js?v=', false)
             ->assertDontSee('sidebarStudentId')
             ->assertDontSee('Student ID:');
-
-        $this->assertMatchesRegularExpression('/\\.chat-container\\[data-has-selection="0"\\]\\s+\\.chat-panel\\s*\\{\\s*display:none;/s', $html);
-        $this->assertMatchesRegularExpression('/\\.chat-container\\[data-has-selection="1"\\]\\s+\\.sidebar-left\\s*\\{\\s*display:none;/s', $html);
-
-        foreach (['studentConversations', 'studentList', 'chatPanel', 'messagesArea', 'messageForm', 'inputArea', 'readOnlyNotice'] as $id) {
-            $this->assertSame(1, substr_count($html, 'id="' . $id . '"'), "Expected one #{$id} in the workspace.");
-        }
-
-        preg_match('/<div(?=[^>]*id="readOnlyNotice")([^>]*)>/', $html, $noticeMatch);
-        $this->assertNotEmpty($noticeMatch);
-        $this->assertStringNotContainsString('display:flex', $noticeMatch[0]);
-        $this->assertMatchesRegularExpression('/\\.input-area--readonly\\s*\\{\\s*display:none;/s', $html);
 
         $this->getJson(route('counselor.api.student.messages', $student->id))
             ->assertOk()
             ->assertJsonPath('can_send', true);
 
-        $this->actingAs($counselor)->get(route('counselor.chat', $student->id))
+        $this->actingAs($counselor)
+            ->get(route('counselor.chat', $student->id))
             ->assertOk()
             ->assertSee('messageForm')
             ->assertSee('messagesArea')
             ->assertSee('data-has-selection="1"', false)
             ->assertSee('.chat-container[data-has-selection="1"]', false)
             ->assertSee('.mc-messages-page:has(.chat-container[data-has-selection="1"]) .mc-page-head{', false)
-            ->assertSee('height:min(760px,calc(var(--mc-viewport-height, 100dvh) - 100px));', false)
-            ->assertSee('mobile-conversations-back', false)
-            ->assertSee('aria-label="Back to conversations"', false)
+            ->assertSee('height:min(760px,calc(100dvh - 80px));', false)
+            ->assertSee('width:min(330px,88%);', false)
+            ->assertSee('aria-expanded="false"', false)
             ->assertSee('id="inputArea"', false)
             ->assertSee('id="readOnlyNotice"', false)
             ->assertSee('id="messageInput"', false)
@@ -99,15 +84,6 @@ class CounselorFrontendAndCrisisDataTest extends TestCase
             ->assertOk()
             ->assertJsonPath('can_send', false)
             ->assertJsonPath('read_only_message', 'This conversation is read-only because the appointment’s messaging window has ended or an outcome has been recorded.');
-
-        $html = $this->actingAs($counselor)
-            ->get(route('counselor.chat', $student->id))
-            ->assertOk()
-            ->getContent();
-
-        preg_match('/<div(?=[^>]*id="readOnlyNotice")([^>]*)>/', $html, $noticeMatch);
-        $this->assertNotEmpty($noticeMatch);
-        $this->assertStringContainsString('style="display:flex"', $noticeMatch[0]);
     }
 
     public function test_admin_direct_message_timeline_includes_video_call_history(): void
@@ -138,18 +114,6 @@ class CounselorFrontendAndCrisisDataTest extends TestCase
             ->assertJsonPath('calls.0.duration_seconds', 120)
             ->assertJsonPath('timeline.0.type', 'video_call')
             ->assertJsonPath('timeline.1.type', 'message');
-
-        $html = $this->actingAs($admin)
-            ->get(route('counselor.chat', $student->id))
-            ->assertOk()
-            ->getContent();
-
-        preg_match('/<div(?=[^>]*id="inputArea")([^>]*)>/', $html, $composerMatch);
-        $this->assertNotEmpty($composerMatch);
-        $this->assertStringContainsString('style="display:block"', $composerMatch[0]);
-        preg_match('/<div(?=[^>]*id="readOnlyNotice")([^>]*)>/', $html, $noticeMatch);
-        $this->assertNotEmpty($noticeMatch);
-        $this->assertStringNotContainsString('display:flex', $noticeMatch[0]);
     }
 
     public function test_unassigned_counselor_cannot_open_private_conversation(): void

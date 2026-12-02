@@ -1,0 +1,22 @@
+@media (max-width: 500px) {
+    .mc-post-social .mc-comments-form {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: stretch;
+        gap: 8px;
+    }
+
+    .mc-post-social .mc-comments-form input {
+        width: 100%;
+        min-width: 0;
+        min-height: 44px;
+    }
+
+    .mc-post-social .mc-comments-form .mc-button {
+        width: auto;
+        min-width: 0;
+        min-height: 44px;
+        padding-inline: 12px;
+        white-space: nowrap;
+    }
+}

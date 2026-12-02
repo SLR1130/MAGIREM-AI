@@ -1,0 +1,17 @@
+FROM magirem-phase6a-php:local AS runtime
+RUN sed -i 's|http://deb|https://deb|g' /etc/apt/sources.list.d/debian.sources \
+ && apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=20 update \
+ && apt-get install -y --no-install-recommends python3-venv libgomp1 && rm -rf /var/lib/apt/lists/*
+RUN python3 -m venv /opt/venv
+ENV PATH="/opt/venv/bin:${PATH}"
+FROM runtime AS inference
+COPY requirements-linux.lock /tmp/requirements-linux.lock
+COPY torch-2.14.1+cpu-cp313-cp313-manylinux_2_28_x86_64.whl /tmp/wheelhouse/torch-2.14.1+cpu-cp313-cp313-manylinux_2_28_x86_64.whl
+RUN echo "331fa474e26e428e2e6af1143b2fdab19cee492d7d21897b8899ce1c14755662  /tmp/wheelhouse/torch-2.14.1+cpu-cp313-cp313-manylinux_2_28_x86_64.whl" | sha256sum -c - \
+ && pip install --no-cache-dir --timeout 120 --retries 5 --require-hashes --only-binary=:all: \
+    --find-links /tmp/wheelhouse -r /tmp/requirements-linux.lock \
+ && pip check && cp /tmp/requirements-linux.lock /opt/requirements-linux.lock \
+ && rm -rf /tmp/wheelhouse /tmp/requirements-linux.lock
+WORKDIR /work/ml_service
+ENV HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 GOEMOTIONS_LOCAL_FILES_ONLY=true TOKENIZERS_PARALLELISM=false
+CMD ["python", "--version"]

@@ -63,6 +63,11 @@ final class ConversationContextService
 
         $metadata = is_array($session->session_metadata) ? $session->session_metadata : [];
         if ($olderEntries->isEmpty()) {
+            if (!array_key_exists('continuity_digest', $metadata)
+                && !array_key_exists('continuity_digest_updated_at', $metadata)
+                && !array_key_exists('continuity_digest_entry_count', $metadata)) {
+                return;
+            }
             unset($metadata['continuity_digest'], $metadata['continuity_digest_updated_at'], $metadata['continuity_digest_entry_count']);
             $session->session_metadata = $metadata;
             $session->save();

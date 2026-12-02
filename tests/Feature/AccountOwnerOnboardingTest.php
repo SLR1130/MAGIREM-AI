@@ -78,7 +78,7 @@ class AccountOwnerOnboardingTest extends TestCase
 
         $this->post(route('logout'));
         $this->get(route('account.activate'))->assertOk()
-            ->assertSee('assets/branding/magirem-logo-full.png')
+            ->assertSee('assets/branding/magirem-intro-icon-512.png')
             ->assertSee('width:min(500px,100%)', false)
             ->assertSee('prefers-reduced-motion', false)
             ->assertSee('MinSU institutional email')

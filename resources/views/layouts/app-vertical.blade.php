@@ -17,16 +17,19 @@
     <meta name="application-name" content="{{ config('branding.name') }}">
     <meta name="theme-color" content="#103f32">
     <link rel="manifest" href="{{ asset('manifest.webmanifest') }}">
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="MAGIREM AI">
     <script defer src="{{ asset('js/pwa-register.js') }}" data-worker-url="{{ asset('service-worker.js') }}"></script>
+    <link rel="stylesheet" href="{{ asset('css/pwa-intro.css') }}?v=4">
     <link rel="stylesheet" href="{{ asset('css/pwa-install.css') }}">
     <script defer src="{{ asset('js/pwa-install.js') }}"></script>
     <link rel="icon" type="image/png" sizes="64x64" href="{{ asset(config('branding.assets.favicon')) }}">
     <link rel="icon" type="image/x-icon" href="{{ asset(config('branding.assets.favicon_ico')) }}">
     <link rel="apple-touch-icon" sizes="180x180" href="{{ asset(config('branding.assets.touch_icon')) }}">
-    <link rel="stylesheet" href="{{ asset('css/branding.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/branding.css') }}?v=intro-emblem-1">
     <link rel="stylesheet" href="{{ asset('css/magirem-responsive.css') }}">
+    @include('partials.magirem-alert-system')
     
     <style>
         :root {
@@ -592,6 +595,7 @@
     </style>
 </head>
 <body>
+    @include('partials.pwa-intro')
     @auth
     <nav class="navbar">
         <a href="{{ route(auth()->user()->role . '.dashboard') }}" class="navbar-brand">
@@ -668,7 +672,7 @@
     <script>
         function openProfileModal() {
             // Profile modal functionality can be added here
-            alert('Profile editing coming soon!');
+            window.magiAlert('Profile editing is not available yet.', 'info');
         }
 
         function toggleUserDropdown() {
@@ -685,6 +689,11 @@
             }
         });
     </script>
-    @include('partials.pwa-install')
+    @if(request()->routeIs('home'))
+        @include('partials.pwa-install')
+    @endif
+@if(auth()->check() && auth()->user()->isStudent() && auth()->user()->isApproved() && auth()->user()->is_active)
+    @include('components.video-call-overlay')
+@endif
 </body>
 </html>

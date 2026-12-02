@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Appointment;
+use App\Models\CounselorMessage;
 use App\Models\Notification;
 use App\Models\User;
 use App\Services\AppointmentLifecycleService;
@@ -53,6 +54,18 @@ class StudentCounselingRequestsTest extends TestCase
             ->assertSee('Request another');
     }
 
+    public function test_confirmed_future_appointment_shows_early_video_call_availability(): void
+    {
+        $student = User::factory()->create(['role' => 'student']);
+        $counselor = User::factory()->create(['role' => 'counselor']);
+        $this->appointment($student, $counselor, 'confirmed', now()->addDay());
+
+        $this->actingAs($student)->get(route('student.counseling-requests'))
+            ->assertOk()
+            ->assertSee('Video call may start early or during the session')
+            ->assertSee('Video calls may start early and remain available through the scheduled grace period.');
+    }
+
     public function test_directory_request_populates_required_pending_appointment_date(): void
     {
         $student = User::factory()->create(['role' => 'student']);
@@ -69,6 +82,108 @@ class StudentCounselingRequestsTest extends TestCase
         $this->assertNotNull($appointment->appointment_date);
         $this->assertSame('pending', $appointment->status);
     }
+
+    public function test_admins_are_listed_as_head_counselors_and_can_receive_direct_student_messages(): void
+    {
+        $student = User::factory()->create(['role' => 'student']);
+        $admin = User::factory()->create(['role' => 'admin', 'name' => 'Synthetic Head Counselor']);
+        $inactiveAdmin = User::factory()->create(['role' => 'admin', 'name' => 'Inactive Admin', 'is_active' => false]);
+
+        $this->actingAs($student)
+            ->get(route('student.counselor-directory'))
+            ->assertOk()
+            ->assertSee('Synthetic Head Counselor')
+            ->assertSee('Head Counselor')
+            ->assertDontSee('Inactive Admin');
+
+        $this->get(route('student.counselor-chat'))
+            ->assertOk()
+            ->assertSee('Synthetic Head Counselor')
+            ->assertSee('Head Counselor');
+
+        $this->getJson(route('student.counselor.messages', $admin->id))
+            ->assertOk()
+            ->assertJsonPath('messages', []);
+
+        $this->postJson(route('student.send-message'), [
+            'counselor_id' => $admin->id,
+            'message' => 'Synthetic student-initiated message to Guidance.',
+        ])->assertCreated();
+
+        $message = CounselorMessage::where('student_id', $student->id)
+            ->where('counselor_id', $admin->id)
+            ->where('sender_id', $student->id)
+            ->firstOrFail();
+
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $admin->id,
+            'type' => 'message',
+            'title' => 'New message from ' . $student->name,
+            'link' => route('counselor.chat', ['studentId' => $student->id]),
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('counselor.dashboard'))
+            ->assertOk()
+            ->assertSee('Head Counselor');
+
+        $this->get(route('counselor.messages'))
+            ->assertOk()
+            ->assertSee('Student #' . $student->student_id);
+
+        $this->get(route('counselor.chat', $student->id))
+            ->assertOk();
+
+        $this->getJson(route('counselor.api.student.messages', $student->id))
+            ->assertOk()
+            ->assertJsonFragment(['message' => $message->message]);
+
+        $this->postJson(route('counselor.send-message', $student->id), [
+            'message' => 'Synthetic admin reply.',
+        ])->assertCreated();
+
+        $this->getJson(route('counselor.api.student.messages', $student->id))
+            ->assertOk()
+            ->assertJsonFragment(['message' => 'Synthetic admin reply.']);
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $student->id,
+            'type' => 'message',
+            'title' => 'New message from ' . $admin->name,
+            'link' => route('student.counselor-chat'),
+        ]);
+    }
+
+    public function test_admin_can_receive_and_confirm_a_counseling_appointment_request(): void
+    {
+        $student = User::factory()->create(['role' => 'student']);
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+
+        $this->actingAs($student)->post(route('student.counseling-request'), [
+            'counselor_id' => $admin->id,
+            'category' => 'academic',
+            'description' => 'Synthetic request for an appointment with Guidance.',
+        ])->assertRedirect();
+
+        $appointment = Appointment::where('student_id', $student->id)->latest('id')->firstOrFail();
+        $this->assertSame($admin->id, $appointment->counselor_id);
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $admin->id,
+            'type' => 'appointment',
+            'title' => 'New appointment request',
+        ]);
+
+        $this->actingAs($admin)->get(route('counselor.appointments'))->assertOk();
+        $this->post(route('counselor.appointments.confirm', $appointment), [
+            'appointment_date' => now()->timezone(config('appointments.timezone'))->addDays(2)->format('Y-m-d\TH:i'),
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('appointments', [
+            'id' => $appointment->id,
+            'counselor_id' => $admin->id,
+            'status' => 'confirmed',
+        ]);
+    }
+
     public function test_new_requests_notify_only_eligible_counselors_without_private_details(): void
     {
         $student = User::factory()->create(['role' => 'student']);
@@ -141,7 +256,7 @@ class StudentCounselingRequestsTest extends TestCase
         $appointment = $this->appointment($student, $counselor, 'pending', now()->addDay());
 
         $this->actingAs($counselor)->post(route('counselor.appointments.confirm', $appointment), [
-            'appointment_date' => now()->addDay()->format('Y-m-d H:i:s'),
+            'appointment_date' => now()->timezone(config('appointments.timezone'))->addDay()->format('Y-m-d\TH:i'),
         ])->assertRedirect();
 
         $studentQuery = Notification::where('user_id', $student->id)

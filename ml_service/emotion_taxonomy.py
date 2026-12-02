@@ -14,7 +14,20 @@ from pathlib import Path
 def load_taxonomy():
     path = Path(__file__).resolve().parents[1] / "config" / "emotion_taxonomy.json"
     with path.open("r", encoding="utf-8") as handle:
-        return json.load(handle)
+        taxonomy = json.load(handle)
+    registry = taxonomy.get("registry") or {}
+    if isinstance(registry, dict):
+        taxonomy["emotions"] = [
+            {
+                **emotion,
+                **(registry.get(str(emotion.get("key"))) or {}),
+                # Preserve the legacy key/label values used by classifiers.
+                "key": emotion.get("key"),
+                "label": emotion.get("label") or (registry.get(str(emotion.get("key"))) or {}).get("display_name"),
+            }
+            for emotion in taxonomy.get("emotions", [])
+        ]
+    return taxonomy
 
 
 def taxonomy_version():
@@ -45,6 +58,11 @@ def classify_label(label):
                 "label": emotion.get("label"),
                 "category_key": category_key,
                 "category_label": categories.get(category_key, {}).get("label", category_key),
+                "definition": emotion.get("definition"),
+                "classification_status": emotion.get("classification_status"),
+                "classification_sources": emotion.get("sources", []),
+                "chart_color": emotion.get("chart_color"),
+                "supported_languages": emotion.get("supported_languages", []),
                 "version": taxonomy_version(),
                 "status": "classified",
             }

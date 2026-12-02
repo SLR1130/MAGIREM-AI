@@ -15,7 +15,7 @@ class CounselorFeatureService
      */
     public function getAvailableCounselors()
     {
-        return User::where('role', 'counselor')
+        return User::whereIn('role', ['counselor', 'admin'])
             ->select('id', 'name', 'email')
             ->get();
     }

@@ -1,7 +1,7 @@
 """
 Gemini Bridge for MAGIREM AI
 Provides high-speed, native Tagalog/Taglish conversational and crisis assessment
-using Google Gemini API with seamless fallback to local Ollama.
+using Google Gemini API. Provider fallback policy is owned by the calling service.
 """
 
 import os
@@ -11,11 +11,13 @@ import requests
 from typing import List, Dict, Any, Optional
 
 class GeminiMockResponse:
-    """Mock response that mimics requests.Response for Ollama compatibility."""
-    def __init__(self, data: Dict[str, Any], status_code: int = 200):
+    """Adapt Gemini's response data to the hybrid engine's response contract."""
+    def __init__(self, data: Dict[str, Any], status_code: int = 200, model: str = ""):
         self._data = data
         self.status_code = status_code
         self.text = json.dumps(data)
+        self.provider = "gemini"
+        self.model = model
 
     def json(self) -> Dict[str, Any]:
         return self._data
@@ -39,8 +41,8 @@ class GeminiBridge:
         timeout: int = 15,
     ) -> Dict[str, Any]:
         """
-        Converts Ollama/OpenAI messages list to Gemini API format.
-        Returns dict matching Ollama chat schema:
+        Converts the application's chat messages to Gemini API format.
+        Returns the application's internal chat response contract:
         {'message': {'role': 'assistant', 'content': '...'}}
         """
         if not self.is_available():
@@ -92,24 +94,48 @@ class GeminiBridge:
             }
 
         if response_schema:
-            payload["generationConfig"]["responseMimeType"] = "application/json"
+            payload["generationConfig"]["responseFormat"] = {
+                "text": {
+                    # The generateContent REST API defines mimeType as an enum;
+                    # its JSON value is APPLICATION_JSON (not application/json).
+                    "mimeType": "APPLICATION_JSON",
+                    "schema": response_schema,
+                }
+            }
 
-        url = f"{self.base_url}/{self.model}:generateContent?key={self.api_key}"
-        res = requests.post(url, json=payload, timeout=timeout)
+        url = f"{self.base_url}/{self.model}:generateContent"
+        res = requests.post(
+            url,
+            headers={"x-goog-api-key": self.api_key},
+            json=payload,
+            timeout=timeout,
+        )
 
         if res.status_code != 200:
-            raise RuntimeError(f"Gemini API returned HTTP {res.status_code}: {res.text[:200]}")
+            # Provider bodies can echo input or credentials; retain only a safe status.
+            raise RuntimeError(f"Gemini API returned HTTP {res.status_code}")
 
         data = res.json()
+        if not isinstance(data, dict):
+            raise RuntimeError("Gemini returned invalid response data")
         candidates = data.get("candidates", [])
         if not candidates:
             raise RuntimeError("Gemini returned empty candidates")
 
-        parts = candidates[0].get("content", {}).get("parts", [])
+        candidate = candidates[0]
+        if not isinstance(candidate, dict):
+            raise RuntimeError("Gemini returned invalid candidate")
+        if candidate.get('finishReason') not in (None, 'STOP'):
+            raise RuntimeError("Gemini returned incomplete or blocked output")
+        parts = candidate.get("content", {}).get("parts", [])
         if not parts:
             raise RuntimeError("Gemini returned no content parts")
 
-        reply_text = parts[0].get("text", "").strip()
+        reply_text = ''.join(part['text'] for part in parts
+                             if isinstance(part, dict) and not part.get('thought')
+                             and isinstance(part.get('text'), str)).strip()
+        if not reply_text:
+            raise RuntimeError("Gemini returned empty answer text")
         return {
             "message": {
                 "role": "assistant",
@@ -120,7 +146,7 @@ class GeminiBridge:
     def generate(self, prompt: str, temperature: float = 0.3, max_tokens: int = 1000, timeout: int = 15) -> Dict[str, Any]:
         """
         Generates single prompt text (used by crisis assessment).
-        Returns dict matching Ollama generate schema: {'response': '...'}
+        Returns the application's internal generate response contract: {'response': '...'}
         """
         res = self.chat(
             messages=[{"role": "user", "content": prompt}],

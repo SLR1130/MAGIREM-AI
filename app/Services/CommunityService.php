@@ -178,7 +178,7 @@ class CommunityService
         }
     }
 
-    /** A rich edit remains owner-only and returns the post to existing moderation. */
+    /** A safe rich edit remains owner-only and is immediately visible again. */
     public function updateRichMessage(int $messageId, int $userId, array $richContent, array $postStyle, array $data, ?UploadedFile $image = null): CommunityMessage
     {
         $this->requireCommunityAccess();
@@ -186,6 +186,8 @@ class CommunityService
         [$document, $body] = $this->normalizeRichContent($richContent);
         $style = $this->normalizeRichStyle($postStyle);
         $this->validateCategoryAndLabel($data['category'], $data['support_label'] ?? null);
+        $title = isset($data['title']) ? trim((string) $data['title']) : '';
+        $decision = $this->moderationDecision(trim(implode("\n", array_filter([$title, $body], static fn ($value) => trim((string) $value) !== ''))));
 
         $existing = CommunityMessage::findOrFail($messageId);
         abort_unless((int) $existing->user_id === $userId, 403);
@@ -194,13 +196,13 @@ class CommunityService
         $oldPath = $existing->image_path;
 
         try {
-            $updated = DB::transaction(function () use ($messageId, $userId, $document, $style, $body, $data, $replacement) {
+            $updated = DB::transaction(function () use ($messageId, $userId, $document, $style, $body, $data, $replacement, $decision, $title) {
                 $message = CommunityMessage::lockForUpdate()->findOrFail($messageId);
                 abort_unless((int) $message->user_id === $userId, 403);
                 $fromStatus = $message->moderation_status;
                 $wasPinned = (bool) $message->is_pinned;
                 $message->update([
-                    'title' => isset($data['title']) ? trim((string) $data['title']) ?: null : null,
+                    'title' => $title !== '' ? $title : null,
                     'message' => $body,
                     'post_format' => 'rich',
                     'rich_content' => $document,
@@ -211,13 +213,13 @@ class CommunityService
                     'image_hash' => $replacement['hash'] ?? $message->image_hash,
                     'image_width' => $replacement['width'] ?? $message->image_width,
                     'image_height' => $replacement['height'] ?? $message->image_height,
-                    'is_approved' => false,
-                    'moderation_status' => 'pending',
-                    'approved_at' => null,
-                    'moderation_notes' => null,
+                    'is_approved' => $decision['approved'],
+                    'moderation_status' => $decision['status'],
+                    'approved_at' => $decision['approved'] ? now() : null,
+                    'moderation_notes' => $decision['notes'],
                     'last_activity_at' => now(),
                 ]);
-                $this->recordModerationAudit($message, $userId, null, 'author_edit', $fromStatus, 'pending', $wasPinned, $wasPinned, null);
+                $this->recordModerationAudit($message, $userId, null, 'author_edit', $fromStatus, $decision['status'], $wasPinned, $wasPinned, $decision['notes']);
                 return $message->fresh();
             });
             if ($replacement && $oldPath && $oldPath !== $replacement['path']) {
@@ -251,8 +253,8 @@ class CommunityService
         $caption = $captionContent ? $this->normalizeRichContent($captionContent, 1) : null;
         $visualText = $this->compositionText($normalizedLayout, $visualText);
         $messageText = trim(implode("\n", array_filter([$visualText, $caption[1] ?? ''], static fn ($text) => trim((string) $text) !== '')));
-        if ($messageText === '' && !$sourcePath) {
-            throw ValidationException::withMessages(['visual_layout' => 'Add a photo or at least one text or sticker layer.']);
+        if ($messageText === '' && !$sourcePath && !$this->hasVisibleDrawing($normalizedLayout)) {
+            throw ValidationException::withMessages(['visual_layout' => 'Add a photo, text, sticker, or drawing layer.']);
         }
         $renderedPath = null;
 
@@ -261,7 +263,7 @@ class CommunityService
                 $this->renderVisualComposition($sourcePath, $normalizedLayout, $visualText),
                 'community_visuals',
             );
-            $decision = $this->moderationDecision($messageText, true);
+            $decision = $this->moderationDecision($messageText);
 
             $result = DB::transaction(function () use ($visualText, $messageText, $caption, $normalizedLayout, $isAnonymous, $sourceMedia, $sourcePath, $renderedPath, $decision, $category, $supportLabel, $resourceId) {
                 $duplicate = CommunityMessage::where('user_id', Auth::id())
@@ -352,8 +354,8 @@ class CommunityService
         $caption = $captionContent ? $this->normalizeRichContent($captionContent, 1) : null;
         $visualText = $this->compositionText($normalizedLayout, $visualText);
         $messageText = trim(implode("\n", array_filter([$visualText, $caption[1] ?? ''], static fn ($text) => trim((string) $text) !== '')));
-        if ($messageText === '' && !$sourcePath) {
-            throw ValidationException::withMessages(['visual_layout' => 'Add a photo or at least one text or sticker layer.']);
+        if ($messageText === '' && !$sourcePath && !$this->hasVisibleDrawing($normalizedLayout)) {
+            throw ValidationException::withMessages(['visual_layout' => 'Add a photo, text, sticker, or drawing layer.']);
         }
         $renderedPath = null;
 
@@ -362,7 +364,7 @@ class CommunityService
                 $this->renderVisualComposition($sourcePath, $normalizedLayout, $visualText),
                 'community_visuals',
             );
-            $decision = $this->moderationDecision($messageText, true);
+            $decision = $this->moderationDecision($messageText);
             $updated = DB::transaction(function () use ($messageId, $userId, $visualText, $messageText, $caption, $normalizedLayout, $sourceMedia, $sourcePath, $renderedPath, $decision, $category, $supportLabel, $resourceId) {
                 $message = CommunityMessage::lockForUpdate()->findOrFail($messageId);
                 abort_unless((int) $message->user_id === $userId, 403);
@@ -465,7 +467,7 @@ class CommunityService
         return $query->paginate(15)->withQueryString();
     }
 
-    /** Admin-only moderation lens over the same Community Circle records. */
+    /** Admin-only oversight of live posts, safety holds, and removed posts. */
     public function getModeratorFeed(string $moderationView = 'all', $category = null, $sortBy = 'recent', ?int $viewerId = null, ?string $search = null, ?string $campus = null)
     {
         abort_unless(Auth::user()?->role === 'admin', 403, 'Administrator access is required.');
@@ -480,12 +482,16 @@ class CommunityService
                 });
         };
 
-        $query = CommunityMessage::query()->where(function ($visible) use ($hidden): void {
+        $query = CommunityMessage::query()->where(function ($visible) use ($hidden, $moderationView): void {
+            if ($moderationView === 'hidden') {
+                $visible->where($hidden);
+                return;
+            }
+
             $visible->where('is_approved', true)
                 ->orWhere(function ($review) {
                     $review->where('is_approved', false)->whereIn('moderation_status', ['pending', 'flagged']);
-                })
-                ->orWhere($hidden);
+                });
         })->whereHas('user', fn ($author) => $this->applyEligibleAuthorConstraints($author))
             ->with(['user:id,name,role', 'resource:id,title,description,category,is_active', 'reactions' => fn ($q) => $q->where('user_id', $viewerId)])
             ->withCount([
@@ -499,8 +505,6 @@ class CommunityService
 
         if ($moderationView === 'needs_review') {
             $query->where('is_approved', false)->whereIn('moderation_status', ['pending', 'flagged']);
-        } elseif ($moderationView === 'hidden') {
-            $hidden($query);
         } elseif ($moderationView === 'published') {
             $query->where('is_approved', true);
         }
@@ -551,63 +555,13 @@ class CommunityService
         })->orderBy('created_at')->orderBy('id')->paginate(20);
     }
 
-    public function approveMessage($messageId, $notes = null, ?int $moderatorId = null)
-    {
-        $this->requireCommunityModerator($moderatorId);
-        return DB::transaction(function () use ($messageId, $notes, $moderatorId) {
-            $message = CommunityMessage::lockForUpdate()->findOrFail($messageId);
-            $from = $message->moderation_status;
-            $wasPinned = (bool) $message->is_pinned;
-            $message->update([
-                'is_approved' => true,
-                'moderation_status' => 'approved',
-                'approved_at' => now(),
-                'moderated_at' => now(),
-                'moderated_by' => $moderatorId,
-                'moderation_notes' => $notes,
-            ]);
-            $this->recordModerationAudit($message, $moderatorId, $moderatorId, 'approve', $from, 'approved', $wasPinned, $wasPinned, $notes);
-            return $message;
-        });
-    }
-
-    public function rejectMessage($messageId, $reason = null, ?int $moderatorId = null)
-    {
-        $this->requireCommunityModerator($moderatorId);
-        $mediaPath = null;
-        $visualMediaPath = null;
-        $message = DB::transaction(function () use ($messageId, $reason, $moderatorId, &$mediaPath, &$visualMediaPath) {
-            $message = CommunityMessage::lockForUpdate()->findOrFail($messageId);
-            $from = $message->moderation_status;
-            $wasPinned = (bool) $message->is_pinned;
-            $mediaPath = $message->image_path;
-            $visualMediaPath = $message->visual_media_path;
-            $message->update([
-                'is_approved' => false,
-                'moderation_status' => 'rejected',
-                'moderated_at' => now(),
-                'moderated_by' => $moderatorId,
-                'moderation_notes' => $reason,
-                'image_path' => null,
-                'image_hash' => null,
-                'image_width' => null,
-                'image_height' => null,
-            ]);
-            $this->recordModerationAudit($message, $moderatorId, $moderatorId, 'reject', $from, 'rejected', $wasPinned, false, $reason);
-            return $message;
-        });
-        $this->deleteCommunityMedia($mediaPath);
-        $this->deleteCommunityMedia($visualMediaPath);
-        return $message;
-    }
-
-    /** Remove a published post from the feed without destroying its content or media. */
+    /** Remove a post from the shared feed without destroying its content or media. */
     public function hidePublishedMessage(int $messageId, int $moderatorId, string $reason): CommunityMessage
     {
         $this->requireCommunityModerator($moderatorId);
         return DB::transaction(function () use ($messageId, $moderatorId, $reason) {
             $message = CommunityMessage::lockForUpdate()->findOrFail($messageId);
-            abort_unless($message->is_approved, 409, 'Only published posts can be removed from the feed.');
+            abort_unless($message->is_approved || in_array($message->moderation_status, ['pending', 'flagged'], true), 409, 'This post is already removed from the feed.');
             $from = $message->moderation_status;
             $wasPinned = (bool) $message->is_pinned;
             $message->update([
@@ -721,7 +675,7 @@ class CommunityService
         abort_unless($targetExists, 404);
 
         try {
-            return CommunityReport::firstOrCreate(
+            $report = CommunityReport::firstOrCreate(
                 ['reporter_id' => $reporterId, 'reportable_type' => $type, 'reportable_id' => $targetId],
                 ['reason' => $reason, 'status' => 'pending']
             );
@@ -735,6 +689,32 @@ class CommunityService
                 ->where('reportable_id', $targetId)
                 ->firstOrFail();
         }
+
+        if ($report->wasRecentlyCreated) {
+            // Report details and identities stay on the access-controlled review page.
+            // A notification failure must never prevent a report from being filed.
+            try {
+                $verification = app(CommunityVerificationService::class);
+                User::where('role', 'admin')->where('is_active', true)->get()->each(function (User $admin) use ($verification) {
+                    if (!$verification->isEligibleParticipant($admin)) {
+                        return;
+                    }
+                    Notification::create([
+                        'user_id' => $admin->id,
+                        'type' => 'community_report',
+                        'title' => 'Community report',
+                        'message' => 'A new community report is ready for review.',
+                        'link' => route('admin.community-reports', [], false),
+                        'is_read' => false,
+                        'priority' => 'normal',
+                    ]);
+                });
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        }
+
+        return $report;
     }
 
     public function blockUser(int $blockerId, int $blockedId): void
@@ -857,18 +837,21 @@ class CommunityService
             $fromStatus = $message->moderation_status;
             $wasPinned = (bool) $message->is_pinned;
             $this->validateCategoryAndLabel($data['category'], $data['support_label'] ?? null);
+            $title = trim((string) ($data['title'] ?? ''));
+            $body = trim((string) $data['message']);
+            $decision = $this->moderationDecision(trim(implode("\n", array_filter([$title, $body], static fn ($value) => trim((string) $value) !== ''))));
             $message->update([
-                'title' => $data['title'] ?? null,
-                'message' => trim((string) $data['message']),
+                'title' => $title !== '' ? $title : null,
+                'message' => $body,
                 'category' => $data['category'],
                 'support_label' => $data['support_label'] ?? null,
-                'is_approved' => false,
-                'moderation_status' => 'pending',
-                'approved_at' => null,
-                'moderation_notes' => null,
+                'is_approved' => $decision['approved'],
+                'moderation_status' => $decision['status'],
+                'approved_at' => $decision['approved'] ? now() : null,
+                'moderation_notes' => $decision['notes'],
                 'last_activity_at' => now(),
             ]);
-            $this->recordModerationAudit($message, $userId, null, 'author_edit', $fromStatus, 'pending', $wasPinned, $wasPinned, null);
+            $this->recordModerationAudit($message, $userId, null, 'author_edit', $fromStatus, $decision['status'], $wasPinned, $wasPinned, $decision['notes']);
             return $message->fresh();
         });
     }
@@ -881,10 +864,9 @@ class CommunityService
         $visualMediaPath = null;
         DB::transaction(function () use ($messageId, $userId, &$mediaPath, &$visualMediaPath) {
             $message = CommunityMessage::lockForUpdate()->findOrFail($messageId);
-            abort_unless((int) $message->user_id === $userId || Auth::user()?->role === 'admin', 403);
+            abort_unless((int) $message->user_id === $userId, 403);
             $fromStatus = $message->moderation_status;
             $wasPinned = (bool) $message->is_pinned;
-            $isAdminRemoval = (int) $message->user_id !== $userId;
             $mediaPath = $message->image_path;
             $visualMediaPath = $message->visual_media_path;
             $message->update([
@@ -897,7 +879,7 @@ class CommunityService
                 'image_height' => null,
                 'last_activity_at' => now(),
             ]);
-            $this->recordModerationAudit($message, $userId, $isAdminRemoval ? $userId : null, $isAdminRemoval ? 'admin_remove' : 'author_remove', $fromStatus, 'rejected', $wasPinned, false, $isAdminRemoval ? 'Removed by administrator.' : 'Removed by author.');
+            $this->recordModerationAudit($message, $userId, null, 'author_remove', $fromStatus, 'rejected', $wasPinned, false, 'Removed by author.');
         });
         $this->deleteCommunityMedia($mediaPath);
         $this->deleteCommunityMedia($visualMediaPath);
@@ -1242,7 +1224,7 @@ class CommunityService
     private function normalizeCanvasComposition(array $layout, ?int $sourceWidth, ?int $sourceHeight): array
     {
         $backgrounds = ['mint', 'ivory', 'forest', 'night', 'sunrise'];
-        $fonts = ['jakarta', 'lora', 'manrope', 'dm-sans', 'fraunces', 'caveat', 'playfair-display'];
+        $fonts = ['jakarta', 'lora', 'manrope', 'dm-sans', 'fraunces', 'caveat', 'playfair-display', 'inter', 'poppins', 'montserrat', 'outfit', 'urbanist', 'sora', 'cormorant-garamond', 'anton', 'bebas-neue', 'oswald', 'dancing-script', 'pacifico', 'comfortaa', 'fredoka', 'righteous', 'roboto', 'open-sans', 'merriweather', 'libre-baskerville', 'cinzel'];
         $colors = ['#173e32', '#2f6b4f', '#805000', '#633f7a', '#4b5563', '#111827', '#ffffff'];
         $number = static function (array $item, string $key, float $min, float $max): float {
             $value = $item[$key] ?? null;
@@ -1281,7 +1263,7 @@ class CommunityService
                 throw ValidationException::withMessages(['visual_layout' => 'Visual layer identifiers must be unique and valid.']);
             }
             $ids[$id] = true;
-            if (!in_array($type, ['image', 'text', 'sticker'], true)) {
+            if (!in_array($type, ['image', 'text', 'sticker', 'draw'], true)) {
                 throw ValidationException::withMessages(['visual_layout' => 'This visual layer type is not supported.']);
             }
 
@@ -1303,7 +1285,35 @@ class CommunityService
                 if (!$sourceWidth || !$sourceHeight || $sourceWidth < 1 || $sourceHeight < 1) {
                     throw ValidationException::withMessages(['image' => 'Add or retain the private photo used by this composition.']);
                 }
-                $layers[] = $base;
+                $effect = (string) ($layer['effect'] ?? 'none');
+                if (!in_array($effect, ['none', 'mono', 'warm'], true)) {
+                    throw ValidationException::withMessages(['visual_layout' => 'Choose an approved photo effect.']);
+                }
+                $layers[] = $base + ['effect' => $effect];
+                continue;
+            }
+
+            if ($type === 'draw') {
+                $points = $layer['points'] ?? null;
+                $stroke = strtolower((string) ($layer['stroke'] ?? ''));
+                $strokeWidth = $layer['stroke_width'] ?? null;
+                $drawStyle = (string) ($layer['draw_style'] ?? '');
+                if (!is_array($points) || !array_is_list($points) || count($points) < 4 || count($points) > 512 || count($points) % 2 !== 0
+                    || !in_array($stroke, ['#173e32', '#ffffff', '#f4c84e', '#f08a86'], true)
+                    || !in_array($drawStyle, ['pencil', 'brush', 'marker'], true)
+                    || !is_numeric($strokeWidth) || !is_finite((float) $strokeWidth) || (float) $strokeWidth < 6 || (float) $strokeWidth > 64
+                    || abs($base['rotation']) > 0.01) {
+                    throw ValidationException::withMessages(['visual_layout' => 'A drawing layer contains unsupported stroke data.']);
+                }
+                $normalizedPoints = [];
+                foreach ($points as $index => $point) {
+                    $limit = $index % 2 === 0 ? $base['width'] : $base['height'];
+                    if (!is_numeric($point) || !is_finite((float) $point) || (float) $point < 0 || (float) $point > $limit) {
+                        throw ValidationException::withMessages(['visual_layout' => 'Keep drawing strokes inside the canvas.']);
+                    }
+                    $normalizedPoints[] = round((float) $point, 2);
+                }
+                $layers[] = $base + ['points' => $normalizedPoints, 'stroke' => $stroke, 'stroke_width' => round((float) $strokeWidth, 2), 'draw_style' => $drawStyle];
                 continue;
             }
 
@@ -1377,6 +1387,12 @@ class CommunityService
             }
         }
         return trim(implode("\n", $parts));
+    }
+
+    private function hasVisibleDrawing(array $layout): bool
+    {
+        return ($layout['version'] ?? null) === 2
+            && collect($layout['layers'] ?? [])->contains(fn ($layer) => is_array($layer) && ($layer['type'] ?? null) === 'draw');
     }
 
     /** Resolve Unicode to a bundled Twemoji filename; no client URL or path is accepted. */
@@ -1560,6 +1576,13 @@ class CommunityService
                 imagecopyresampled($scaled, $source, 0, 0, 0, 0, $layerWidth, $layerHeight, imagesx($source), imagesy($source));
                 imagedestroy($source);
 
+                if (($layer['effect'] ?? 'none') === 'mono') {
+                    imagefilter($scaled, IMG_FILTER_GRAYSCALE);
+                } elseif (($layer['effect'] ?? 'none') === 'warm') {
+                    imagefilter($scaled, IMG_FILTER_GRAYSCALE);
+                    imagefilter($scaled, IMG_FILTER_COLORIZE, 48, 24, -12, 0);
+                }
+
                 $drawn = $scaled;
                 if (abs($layer['rotation']) > 0.01 && function_exists('imagerotate')) {
                     $rotated = imagerotate($scaled, -$layer['rotation'], $transparent);
@@ -1572,6 +1595,25 @@ class CommunityService
                 $drawY = (int) round($layer['y'] + ($layerHeight - imagesy($drawn)) / 2);
                 imagecopy($canvas, $drawn, $drawX, $drawY, 0, 0, imagesx($drawn), imagesy($drawn));
                 imagedestroy($drawn);
+                continue;
+            }
+
+            if ($layer['type'] === 'draw') {
+                [$strokeRed, $strokeGreen, $strokeBlue] = $this->visualHexColor($layer['stroke']);
+                $strokeColor = imagecolorallocatealpha($canvas, $strokeRed, $strokeGreen, $strokeBlue, (int) round((1 - $layer['opacity']) * 127));
+                imagesetthickness($canvas, max(1, (int) round($layer['stroke_width'])));
+                $points = $layer['points'];
+                for ($index = 2, $pointCount = count($points); $index < $pointCount; $index += 2) {
+                    imageline(
+                        $canvas,
+                        (int) round($layer['x'] + $points[$index - 2]),
+                        (int) round($layer['y'] + $points[$index - 1]),
+                        (int) round($layer['x'] + $points[$index]),
+                        (int) round($layer['y'] + $points[$index + 1]),
+                        $strokeColor,
+                    );
+                }
+                imagesetthickness($canvas, 1);
                 continue;
             }
 
@@ -1659,7 +1701,13 @@ class CommunityService
 
     private function visualLayerFontPath(string $font, bool $bold, bool $italic): string
     {
-        $candidates = [];
+        $family = $font === 'jakarta' ? 'jakarta' : $font;
+        $variant = $bold && $italic ? 'bold-italic' : ($bold ? 'bold' : ($italic ? 'italic' : 'regular'));
+        $fontDirectory = resource_path('fonts/community');
+        $candidates = [$fontDirectory . DIRECTORY_SEPARATOR . $family . '-' . $variant . '.ttf'];
+        if ($variant !== 'regular') {
+            $candidates[] = $fontDirectory . DIRECTORY_SEPARATOR . $family . '-regular.ttf';
+        }
         if (in_array($font, ['lora', 'fraunces', 'playfair-display'], true)) {
             $candidates[] = $bold ? 'C:\\Windows\\Fonts\\georgiab.ttf' : 'C:\\Windows\\Fonts\\georgia.ttf';
         } elseif ($font === 'caveat') {
@@ -1836,19 +1884,18 @@ class CommunityService
         }
     }
     /**
-     * Normal student posts are published immediately. Explicit severe/critical
-     * safety signals are held for moderator review; ordinary sadness, stress,
-     * and support-seeking language remain publishable.
+     * Publish ordinary posts immediately regardless of format. Only the existing
+     * severe/critical safety safeguard may keep a post private; visual media is
+     * not itself a reason to make a student wait for approval.
      */
-    private function moderationDecision(string $content, bool $visualMedia = false): array
+    private function moderationDecision(string $content): array
     {
-        if ($content === '') {
-            return $visualMedia
-                ? ['approved' => false, 'status' => 'pending', 'notes' => 'Visual media requires moderator review.']
-                : ['approved' => true, 'status' => 'approved', 'notes' => null];
+        if ($content !== '') {
+            $screen = app(RiskPhraseScreen::class)->screen($content);
+        } else {
+            $screen = ['level' => 'none', 'rules' => []];
         }
 
-        $screen = app(RiskPhraseScreen::class)->screen($content);
         if (in_array($screen['level'] ?? 'none', ['severe', 'critical'], true)) {
             $rules = implode(', ', array_slice($screen['rules'] ?? [], 0, 5));
             return [
@@ -1856,10 +1903,6 @@ class CommunityService
                 'status' => 'flagged',
                 'notes' => 'Automatic safety hold' . ($rules !== '' ? ': ' . $rules : '.'),
             ];
-        }
-
-        if ($visualMedia) {
-            return ['approved' => false, 'status' => 'pending', 'notes' => 'Visual media requires moderator review.'];
         }
 
         return ['approved' => true, 'status' => 'approved', 'notes' => null];

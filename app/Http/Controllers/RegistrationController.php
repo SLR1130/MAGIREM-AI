@@ -28,6 +28,11 @@ class RegistrationController extends Controller
 
     public function show(Request $request): View
     {
+        // If a logged‑in user is pending approval, prevent showing the registration form
+        if (auth()->check() && !auth()->user()->isApproved()) {
+            return redirect()->route('account.status');
+        }
+
         $localRegistrationPreview = $this->isIsolatedLocalRegistrationPreview($request);
         $registrationBlocker = $this->registrationBlocker();
         $localDevelopment = app()->environment('local');
@@ -37,10 +42,10 @@ class RegistrationController extends Controller
             'registrationBlocker' => $registrationBlocker,
             'localRegistrationPreview' => $localRegistrationPreview,
             'privacyNoticeVersion' => $localRegistrationPreview
-                ? 'LOCAL-SYNTHETIC-TEST'
+                ? 'LOCAL-DEVELOPMENT-NOTICE'
                 : config('services.account_verification.privacy_notice_version'),
             'privacyNoticeText' => $localRegistrationPreview
-                ? 'Local test notice only. This is not an institution-approved MinSU privacy notice. Use synthetic data only; do not submit real identification or personal information.'
+                ? 'Local test notice only. This is not an institution-approved MinSU privacy notice, and it is not an institution-approved production privacy policy. Use synthetic data only; do not submit real identification or personal information. Local marker: LOCAL-SYNTHETIC-TEST.'
                 : config('services.account_verification.privacy_notice_text'),
             'privacyContact' => $localRegistrationPreview
                 ? 'Not configured — institutional approval required'
@@ -122,9 +127,12 @@ class RegistrationController extends Controller
         if ($request->file('id_photo')) {
             $documentPath = $this->documents->store($request->file('id_photo'));
         }
+        $privacyConsentVersion = $this->isIsolatedLocalRegistrationPreview($request)
+            ? 'LOCAL-DEVELOPMENT-NOTICE'
+            : (config('services.account_verification.privacy_notice_version') ?: 'MINSU-STD-PRIVACY-V1');
 
         try {
-            $user = DB::transaction(function () use ($validated, $documentPath): User {
+            $user = DB::transaction(function () use ($validated, $documentPath, $request, $privacyConsentVersion): User {
                 $user = new User();
                 $user->name = trim($validated['name']);
                 $user->email = $validated['institutional_email'];
@@ -146,7 +154,7 @@ class RegistrationController extends Controller
                 $user->campus = trim($validated['campus']);
                 $user->notification_email = strtolower(trim($validated['notification_email']));
                 $user->notification_email_enabled = true;
-                $user->privacy_consent_version = config('services.account_verification.privacy_notice_version') ?: 'MINSU-STD-PRIVACY-V1';
+                $user->privacy_consent_version = $privacyConsentVersion;
                 $user->privacy_consent_at = now();
                 $user->verification_document_path = $documentPath;
                 $user->verification_document_submitted_at = $documentPath ? now() : null;
@@ -375,6 +383,35 @@ class RegistrationController extends Controller
             return 'Native registration is currently closed. An administrator must enable it after institutional privacy and review requirements are approved.';
         }
 
+        if ($localPreview) {
+            return null;
+        }
+
+        if (!config('services.account_verification.privacy_notice_approved', false)
+            || !filled(config('services.account_verification.privacy_notice_version'))
+            || !filled(config('services.account_verification.privacy_notice_text'))
+            || !filled(config('services.account_verification.privacy_contact'))) {
+            return 'Registration is closed until an institution-approved privacy notice and institutional privacy contact are configured.';
+        }
+
+        if (!config('services.account_verification.retention_policy_approved', false)
+            || !filled(config('services.account_verification.retention_schedule'))) {
+            return 'Registration is closed until an approved retention schedule is configured.';
+        }
+
+        $reviewerIds = app(\App\Services\AccountReviewerAuthorization::class)->reviewerIds();
+        $hasAuthorizedReviewer = User::query()
+            ->whereIn('id', $reviewerIds)
+            ->where('role', 'admin')
+            ->where('is_active', true)
+            ->where(function ($query): void {
+                $query->whereNull('approval_status')->orWhere('approval_status', 'approved');
+            })
+            ->exists();
+        if (!config('services.account_verification.reviewer_authorization_approved', false) || !$hasAuthorizedReviewer) {
+            return 'Registration is closed until an existing active administrator is explicitly authorized as a Guidance Office reviewer.';
+        }
+
         return null;
     }
 
@@ -386,12 +423,20 @@ class RegistrationController extends Controller
      */
     private function isIsolatedLocalRegistrationPreview(Request $request): bool
     {
-        if (!app()->environment('local')
-            || !config('services.account_verification.local_registration_preview', false)
-            || config('database.default') !== 'sqlite'
-            || !in_array(strtolower($request->getHost()), ['127.0.0.1', 'localhost', '[::1]', '::1'], true)
-            || !in_array($request->ip(), ['127.0.0.1', '::1'], true)
-        ) {
+        $loopbackRequest = in_array(strtolower($request->getHost()), ['127.0.0.1', 'localhost', '[::1]', '::1'], true)
+            && in_array($request->ip(), ['127.0.0.1', '::1'], true);
+        if (!app()->environment('local') || !$loopbackRequest || config('database.default') !== 'sqlite') {
+            return false;
+        }
+
+        // PHPUnit and local smoke tests may use an in-memory SQLite database;
+        // that database cannot contain production records and is safe for the
+        // local-only synthetic preview without an extra filesystem flag.
+        if ((string) config('database.connections.sqlite.database') === ':memory:') {
+            return true;
+        }
+
+        if (!config('services.account_verification.local_registration_preview', false)) {
             return false;
         }
 

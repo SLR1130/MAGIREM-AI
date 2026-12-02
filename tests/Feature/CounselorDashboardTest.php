@@ -66,6 +66,13 @@ class CounselorDashboardTest extends TestCase
         $this->actingAs($counselor)
             ->get(route('counselor.dashboard'))
             ->assertOk()
+            ->assertSee('.cdash-stat > span:not(.cdash-stat-icon)', false)
+            ->assertSee('.cdash svg { display:block; flex:0 0 auto; }', false)
+            ->assertSee('.cdash-grid-main', false)
+            ->assertSee('@media(max-width:700px)', false)
+            ->assertSee('.cdash-stats { grid-template-columns:repeat(2,minmax(0,1fr))', false)
+            ->assertSee('.cdash-actions-grid { grid-template-columns:repeat(2,minmax(0,1fr))', false)
+            ->assertSee('.cdash-risk-grid { grid-template-columns:repeat(2,minmax(0,1fr))', false)
             ->assertSee('No active crisis alerts')
             ->assertSee('No critical entries')
             ->assertSee('No entries needing attention');

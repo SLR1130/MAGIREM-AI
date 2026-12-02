@@ -35,6 +35,38 @@ class SendAccountVerificationEmail implements ShouldQueue
         $payload = json_decode(Crypt::decryptString($this->encryptedPayload), true, 8, JSON_THROW_ON_ERROR);
         $delivery->update(['status' => 'sending', 'attempts' => $delivery->attempts + 1, 'last_error_code' => null]);
 
+        // Queued codes can expire or be superseded while a worker is offline.
+        // Never send an obsolete code or disclose it to a changed email address.
+        if ($delivery->kind === 'verification_code') {
+            $user = $delivery->user;
+            $verification = $user?->verificationEmail()->first();
+            $code = $payload['code'] ?? null;
+            $valid = $user && $user->is_active && $user->notification_email_enabled
+                && !$user->notification_email_verified_at
+                && $verification && !$verification->verified_at && $verification->expires_at?->isFuture()
+                && $verification->attempts < 5 && is_string($code)
+                && is_string($verification->code_hash)
+                && hash_equals($verification->code_hash, hash_hmac('sha256', $user->id . ':' . $code, (string) config('app.key')))
+                && hash_equals(mb_strtolower((string) $delivery->recipient_email), mb_strtolower((string) $user->notification_email));
+
+            if (!$valid) {
+                $delivery->update(['status' => 'failed', 'last_error_code' => 'verification_no_longer_valid']);
+                return;
+            }
+        }
+
+        // Consent and the verified destination may have changed since enqueue.
+        // A suspended account may legitimately receive its own status notice.
+        if (in_array($delivery->kind, ['approved', 'needs_information', 'rejected', 'suspended', 'delivery_test'], true)) {
+            $user = $delivery->user;
+            if (!$user || !$user->notification_email_enabled || !$user->notification_email_verified_at
+                || !hash_equals(mb_strtolower((string) $delivery->recipient_email), mb_strtolower((string) $user->notification_email))
+            ) {
+                $delivery->update(['status' => 'failed', 'last_error_code' => 'recipient_no_longer_verified']);
+                return;
+            }
+        }
+
         // A reset request may wait in the queue while the user changes or
         // disables their notification address. Re-check trusted database state
         // at send time so a stale reset link is never delivered to an old inbox.

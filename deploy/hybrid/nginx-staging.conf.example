@@ -1,0 +1,31 @@
+# Replace domain, certificate paths and PHP socket after host inspection. Never proxy the ML port publicly.
+server {
+    listen 80;
+    server_name staging.example.invalid;
+    return 301 https://$host$request_uri;
+}
+server {
+    listen 443 ssl;
+    server_name staging.example.invalid;
+    ssl_certificate /etc/letsencrypt/live/staging.example.invalid/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/staging.example.invalid/privkey.pem;
+    root /var/www/magirem-staging/public;
+    index index.php;
+    client_max_body_size 50M;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options SAMEORIGIN always;
+    add_header Referrer-Policy same-origin always;
+    location / { try_files $uri $uri/ /index.php?$query_string; }
+    location = /index.php {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $realpath_root/index.php;
+        fastcgi_param HTTPS on;
+        # Placeholder: select the installed, supported FPM socket.
+        fastcgi_pass unix:/run/php/REPLACE-WITH-VERIFIED-FPM.sock;
+        fastcgi_read_timeout 200s;
+        fastcgi_hide_header X-Powered-By;
+    }
+    location ~ \.php$ { return 404; }
+    location ~ /\.(?!well-known/) { deny all; }
+    location ^~ /internal/ { return 404; }
+}

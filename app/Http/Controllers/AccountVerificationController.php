@@ -151,8 +151,12 @@ class AccountVerificationController extends Controller
     {
         $adminCreated = $this->isAdminCreated($user);
         $ownerSetup = $adminCreated && $user->requiresOwnerOnboarding() && $user->password_setup_completed_at === null;
-        abort_unless($user->requested_role && in_array($user->approval_status, ['pending', 'needs_information'], true), 409);
         abort_if((int) $user->id === (int) $request->user()->id, 403, 'Administrators cannot approve their own account.');
+        if ($user->approval_status === 'approved') {
+            return $this->approvalAlreadyCompleted($request);
+        }
+        abort_unless($user->requested_role, 409);
+        abort_unless(in_array($user->approval_status, ['pending', 'needs_information'], true), 409);
         $rules = [
             'institutional_identity_confirmed' => ['required', 'accepted'],
             'eligibility_confirmed' => ['required', 'accepted'],
@@ -186,12 +190,15 @@ class AccountVerificationController extends Controller
             return back()->withErrors(['approval' => 'No school ID document or accessible alternative-review request is recorded.']);
         }
 
-        DB::transaction(function () use ($request, $user, $validated, $adminCreated, $ownerSetup): void {
+        $approvedByThisRequest = DB::transaction(function () use ($request, $user, $validated, $adminCreated, $ownerSetup): bool {
             $locked = User::query()->lockForUpdate()->findOrFail($user->id);
             $previous = $locked->approval_status;
-            abort_unless(in_array($previous, ['pending', 'needs_information'], true), 409);
             abort_if((int) $locked->id === (int) $request->user()->id, 403);
+            if ($previous === 'approved') {
+                return false;
+            }
             abort_unless(in_array($locked->requested_role, ['student', 'counselor'], true), 409);
+            abort_unless(in_array($previous, ['pending', 'needs_information'], true), 409);
 
             $locked->role = $locked->requested_role;
             $locked->approval_status = 'approved';
@@ -232,7 +239,12 @@ class AccountVerificationController extends Controller
                         ? "Reviewer confirmed the owner's personal Gmail association. Gmail ownership remains unverified until OTP."
                         : 'Reviewer selected the one-time in-person owner setup handoff.');
             }
-        });
+            return true;
+        }, 3);
+
+        if (!$approvedByThisRequest) {
+            return $this->approvalAlreadyCompleted($request);
+        }
 
         $fresh = $user->fresh();
         if ($ownerSetup) {
@@ -260,8 +272,25 @@ class AccountVerificationController extends Controller
                 ->with($invitation['delivery_status'] === 'queued' ? 'success' : 'warning', $message);
         }
         $notice = $fresh->notification_email_verified_at ? $this->safeQueueNotice($fresh, 'approved') : 'not_verified';
-        $fresh->forceFill(['approval_notification_status' => $notice])->save();
-        return redirect()->route('admin.account-verification.show', $fresh)->with('success', ($adminCreated ? 'Admin-created account approved. ' : 'Application approved. ') . 'The account is active; the email notice status is ' . str_replace('_', ' ', $notice) . '.');
+        if (!in_array($notice, ['queued', 'accepted'], true)) $fresh->forceFill(['approval_notification_status' => $notice])->save();
+        return redirect()->route('admin.account-verification.index', ['status' => 'pending', 'source' => 'all'])
+            ->with('success', ($adminCreated ? 'Admin-created account approved. ' : 'Application approved. ') . 'The account is active; the email notice status is ' . str_replace('_', ' ', $notice) . '.');
+    }
+
+    private function approvalAlreadyCompleted(Request $request): Response|RedirectResponse
+    {
+        $message = 'This account has already been approved. The page has been updated.';
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'already_approved' => true,
+                'message' => $message,
+                'redirect' => route('admin.account-verification.index', ['status' => 'pending', 'source' => 'all']),
+            ]);
+        }
+
+        return redirect()->route('admin.account-verification.index', ['status' => 'pending', 'source' => 'all'])
+            ->with('info', $message);
     }
 
     public function reject(Request $request, User $user): RedirectResponse
@@ -288,7 +317,7 @@ class AccountVerificationController extends Controller
 
         $fresh = $user->fresh();
         $notice = $fresh->notification_email_verified_at ? $this->safeQueueNotice($fresh, 'rejected') : 'not_verified';
-        $fresh->forceFill(['approval_notification_status' => $notice])->save();
+        if (!in_array($notice, ['queued', 'accepted'], true)) $fresh->forceFill(['approval_notification_status' => $notice])->save();
         return redirect()->route('admin.account-verification.show', $fresh)->with('success', 'Application rejected. The internal reason is not included in email.');
     }
 
@@ -318,7 +347,7 @@ class AccountVerificationController extends Controller
 
         $fresh = $user->fresh();
         $notice = $fresh->notification_email_verified_at ? $this->safeQueueNotice($fresh, 'needs_information') : 'not_verified';
-        $fresh->forceFill(['approval_notification_status' => $notice])->save();
+        if (!in_array($notice, ['queued', 'accepted'], true)) $fresh->forceFill(['approval_notification_status' => $notice])->save();
         return redirect()->route('admin.account-verification.show', $fresh)->with('success', 'More information requested. The applicant can sign in to view the request.');
     }
 
@@ -326,12 +355,14 @@ class AccountVerificationController extends Controller
     {
         abort_unless($user->requested_role && $user->approval_status === 'approved', 409);
         abort_if((int) $user->id === (int) $request->user()->id, 403);
+        abort_if(in_array((int) $user->id, array_map('intval', (array) config('services.account_verification.head_admin_user_ids', [])), true), 403, 'A designated head administrator cannot be suspended through account review.');
         $validated = $request->validate(['internal_review_reason' => ['required', 'string', 'min:8', 'max:2000']]);
 
         DB::transaction(function () use ($request, $user, $validated): void {
             $locked = User::query()->lockForUpdate()->findOrFail($user->id);
             abort_unless($locked->approval_status === 'approved', 409);
             abort_if((int) $locked->id === (int) $request->user()->id, 403);
+            abort_if(in_array((int) $locked->id, array_map('intval', (array) config('services.account_verification.head_admin_user_ids', [])), true), 403);
             $locked->approval_status = 'suspended';
             $locked->is_active = false;
             $locked->approval_reviewer_id = $request->user()->id;
@@ -347,7 +378,7 @@ class AccountVerificationController extends Controller
 
         $fresh = $user->fresh();
         $notice = $fresh->notification_email_verified_at ? $this->safeQueueNotice($fresh, 'suspended') : 'not_verified';
-        $fresh->forceFill(['approval_notification_status' => $notice])->save();
+        if (!in_array($notice, ['queued', 'accepted'], true)) $fresh->forceFill(['approval_notification_status' => $notice])->save();
         return redirect()->route('admin.account-verification.show', $fresh)->with('success', 'Account suspended. Existing sessions will be denied on their next request.');
     }
 

@@ -32,6 +32,32 @@ class CounselorPrivacyBoundaryTest extends TestCase
             ->assertOk();
     }
 
+    public function test_student_profile_displays_recent_journal_activity_without_inventing_risk_scores(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-18 12:00:00', 'Asia/Manila'));
+        [$counselor, $student] = $this->usersWithConfirmedAppointment();
+        $this->grantCounselorSharing($student);
+
+        foreach ([0, 0, 10] as $daysAgo) {
+            $entry = EmotionalEntry::create([
+                'user_id' => $student->id,
+                'entry_text' => 'Synthetic journal entry',
+                'detected_emotion' => 'neutral',
+                'confidence_score' => 50,
+                'crisis_level' => 'none',
+            ]);
+            $entry->created_at = now()->subDays($daysAgo);
+            $entry->save();
+        }
+
+        $this->actingAs($counselor)->get(route('counselor.student-profile', $student->id))
+            ->assertOk()
+            ->assertSee('Journal entries per day')
+            ->assertSee('Nov 18')
+            ->assertSee('class="daily-count">2</span>', false)
+            ->assertDontSee('No journal activity in the last 7 days.');
+    }
+
     public function test_counselor_message_api_rejects_unassigned_student(): void
     {
         $counselor = User::factory()->create(['role' => 'counselor']);

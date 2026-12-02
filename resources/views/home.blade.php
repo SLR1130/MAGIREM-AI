@@ -12,7 +12,7 @@
             top: 10px !important;
             margin: 10px auto 0 !important;
             padding: 5px 8px !important;
-            border-radius: 9999px !important;
+            border-radius: 24px !important;
             background: rgba(255, 255, 255, .96) !important;
             box-shadow: 0 12px 32px rgba(16, 63, 50, .10) !important;
             border: 1px solid rgba(16, 63, 50, .12) !important;
@@ -32,49 +32,10 @@
             border-radius: 12px !important;
             flex-shrink: 0 !important;
         }
-        .msc-brand__copy { display: none !important; }
+        .msc-brand__copy { display: block !important; }
+        .msc-brand__copy small { display: none !important; }
         .msc-public-nav {
-            display: flex !important;
-            flex-direction: row !important;
-            gap: 4px !important;
-            padding: 2px !important;
-            background: transparent !important;
-            border: none !important;
-            border-radius: 9999px !important;
-        }
-        .msc-public-nav a {
-            padding: 0 !important;
-            min-height: 38px !important;
-            width: 38px !important;
-            display: inline-flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-            border-radius: 50% !important;
-            color: #236b55 !important;
-            background: transparent !important;
-            box-shadow: none !important;
-            border: none !important;
-        }
-        .msc-public-nav a.is-active {
-            background: #174c3b !important;
-            color: #f4c84e !important;
-            box-shadow: 0 4px 12px rgba(16, 63, 50, .22) !important;
-        }
-        .msc-public-nav a.is-active .nav-icon-wrap {
-            color: #f4c84e !important;
-            background: transparent !important;
-        }
-        .msc-public-nav a .nav-label { display: none !important; }
-        .msc-public-nav a .nav-icon-wrap {
-            width: 34px !important;
-            height: 34px !important;
-            display: grid !important;
-            place-items: center !important;
-            background: transparent !important;
-        }
-        .msc-public-nav a .nav-icon-wrap svg {
-            width: 18px !important;
-            height: 18px !important;
+            display: none !important;
         }
         .msc-public-actions {
             display: flex !important;
@@ -110,10 +71,29 @@
             place-items: center !important;
         }
         .msc-public-actions .msc-home-btn--primary {
+            width: 38px !important;
+            height: 38px !important;
+            min-height: 38px !important;
+            padding: 0 !important;
+            justify-content: center !important;
+            border-radius: 50% !important;
             background: #103f32 !important;
             color: #ffffff !important;
             box-shadow: 0 4px 12px rgba(16, 63, 50, .18) !important;
-            white-space: nowrap !important;
+        }
+        .msc-public-actions .msc-home-btn--primary .nav-label { display: none !important; }
+        .msc-public-actions .msc-home-btn--primary .nav-icon-wrap {
+            width: 22px !important;
+            height: 22px !important;
+            display: grid !important;
+            place-items: center !important;
+        }
+        .msc-public-actions .msc-home-btn--primary .nav-icon-wrap svg {
+            display: block !important;
+            width: 18px !important;
+            height: 18px !important;
+            color: #ffffff !important;
+            stroke: #ffffff !important;
         }
         .msc-public-actions .msc-home-btn--primary .btn-arrow,
         .msc-public-actions .msc-home-btn--primary .msc-btn-arrow { display: none !important; }
@@ -149,22 +129,22 @@
                 <div class="msc-public-actions">
                     @auth
                         @if(auth()->user()->isCounselor())
-                            <a class="msc-home-btn msc-home-btn--outline" href="{{ route('counselor.dashboard') }}" title="Counselor Dashboard">
+                            <a class="msc-home-btn msc-home-btn--outline" href="{{ route('counselor.dashboard') }}" title="Counselor Dashboard" aria-label="Counselor Dashboard">
                                 <span class="nav-icon-wrap" aria-hidden="true"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg></span>
                                 <span class="nav-label">Dashboard</span>
                             </a>
                         @elseif(auth()->user()->isAdmin())
-                            <a class="msc-home-btn msc-home-btn--outline" href="{{ route('admin.dashboard') }}" title="Admin Dashboard">
+                            <a class="msc-home-btn msc-home-btn--outline" href="{{ route('admin.dashboard') }}" title="Admin Dashboard" aria-label="Admin Dashboard">
                                 <span class="nav-icon-wrap" aria-hidden="true"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg></span>
                                 <span class="nav-label">Dashboard</span>
                             </a>
                         @endif
                     @else
-                        <a class="msc-home-btn msc-home-btn--outline" href="{{ route('login') }}" title="Sign in">
+                        <a class="msc-home-btn msc-home-btn--outline" href="{{ route('login') }}" title="Sign in" aria-label="Sign in">
                             <span class="nav-icon-wrap" aria-hidden="true"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"/></svg></span>
                             <span class="nav-label">Sign in</span>
                         </a>
-                        <a class="msc-home-btn msc-home-btn--primary" href="{{ route('register') }}" title="Create account">
+                        <a class="msc-home-btn msc-home-btn--primary" href="{{ route('register') }}" title="Create account" aria-label="Create account">
                             <span class="nav-icon-wrap" aria-hidden="true"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg></span>
                             <span class="nav-label">Create account</span>
                             <span class="btn-arrow" aria-hidden="true">&rarr;</span>
@@ -231,6 +211,28 @@
         </footer>
     </div>
 @else
+    <style>
+        @media (min-width: 701px) {
+            .msc-home-page--student .msc-home-stage { padding-top: 16px; }
+        }
+        @media (max-width: 700px) {
+            .msc-home-page--student .msc-home-stage { padding-top: 80px; }
+            .msc-home-page--student .msc-home-hero { min-height: 0; padding-bottom: 16px; }
+            .msc-home-page--student .msc-home-copy { width: 100%; max-width: 100%; padding: 0 0 8px; }
+            .msc-home-page--student .msc-home-copy__rotating { min-height: 180px; }
+            .msc-home-page--student .msc-home-copy h1 { margin: 14px 0 12px; font-size: clamp(40px, 11vw, 50px); }
+            .msc-home-page--student .msc-home-description { font-size: 14px; line-height: 1.5; }
+            .msc-home-page--student .msc-home-eyebrow { max-width: 100%; line-height: 1.5; letter-spacing: .14em; }
+            .msc-home-page--student .msc-nature-tools { left: 14px; right: 14px; gap: 8px; }
+            .msc-home-page--student .msc-nature-reset,
+            .msc-home-page--student .msc-nature-motion { min-width: 0; font-size: 10px; }
+            .msc-home-page--student .msc-home-actions { gap: 8px; margin-top: 16px; }
+            .msc-home-page--student .msc-home-actions .msc-home-btn { min-height: 44px; }
+            .msc-home-page--student .msc-home-note { margin-top: 12px; }
+            .msc-home-page--student .msc-home-feature-row { margin-top: 0; padding-bottom: 28px; }
+            .msc-home-page--student .msc-home-appointment-note { margin: 0 0 24px; }
+        }
+    </style>
     <main class="msc-home-page msc-home-page--student" aria-labelledby="mscStudentHeroTitle">
         <section class="msc-home-stage">
             @include('partials.home-botanical-art')
@@ -245,7 +247,7 @@
                             @include('partials.home-hero-controls')
                             <div class="msc-home-actions">
                             <a class="msc-home-btn msc-home-btn--primary" href="{{ route('student.ai-chat') }}">Talk to AI Companion <span aria-hidden="true">&rarr;</span></a>
-                            <a class="msc-home-btn msc-home-btn--outline" href="{{ route('student.journal') }}">Open my Journal</a>
+                            <a class="msc-home-btn msc-home-btn--outline" href="{{ route('student.journal') }}">Open my Notes</a>
                         </div>
                             <p class="msc-home-note"><span aria-hidden="true">&#10047;</span> At your pace. On your terms. One day at a time.</p>
                             <a class="msc-home-scroll-cue" href="#mscStudentPathways"><span>Explore your space</span><span aria-hidden="true">&darr;</span></a>
@@ -254,8 +256,8 @@
                 @include('partials.home-feature-cards', ['guest' => false])
                 @if($homeUpcomingAppointment)
                     <aside class="msc-home-appointment-note" aria-label="Upcoming counseling appointment" data-msc-reveal>
-                        <span class="msc-home-appointment-note__icon" aria-hidden="true">&#128197;</span>
-                        <span><strong>Your next confirmed session</strong><small>{{ $homeUpcomingAppointment->counselor->name ?? 'Your counselor' }} &middot; {{ $homeUpcomingAppointment->appointment_date->format('M j, Y') }}{{ $homeUpcomingAppointment->time_slot ? ' at ' . $homeUpcomingAppointment->time_slot : '' }}</small></span>
+                        <span class="msc-home-appointment-note__icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18m-13 5h3"/></svg></span>
+                        <span><strong>Your next confirmed session</strong><small>{{ $homeUpcomingAppointment->counselor->name ?? 'Your counselor' }} &middot; {{ $homeUpcomingAppointment->appointment_date->copy()->timezone(config('appointments.timezone', 'Asia/Manila'))->format('M j, Y g:i A') }}</small></span>
                         <a href="{{ route('student.appointments') }}">View appointments <span aria-hidden="true">&rarr;</span></a>
                     </aside>
                 @endif

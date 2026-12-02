@@ -305,6 +305,7 @@
 .cc-status-dot.online { background: #39A879; }
 .cc-status-dot.away { background: #D3AA36; }
 .cc-status-dot.busy { background: #B8665E; }
+.cc-status-dot.unknown { background: #D3AA36; }
 
 .cc-roster-empty {
     height: 100%;
@@ -1099,22 +1100,38 @@
 }
 
 @media (max-width: 820px) {
+    body.student-header-layout:has(.cc-page) .student-mobile-dock {
+        display: none !important;
+    }
+
+    body.student-header-layout:has(.cc-page) .app-main,
+    body.student-header-layout:has(.cc-page) .content-wrapper {
+        padding-bottom: 0 !important;
+    }
+
+    body.student-header-layout:has(.cc-page) .content-wrapper {
+        padding-top: 8px !important;
+    }
+
     .cc-page {
-        padding-inline: 12px;
+        display: flex;
+        flex-direction: column;
+        height: calc(100dvh - 84px);
+        min-height: 0;
+        padding: 0 12px 10px;
     }
 
     .cc-page-head {
-        align-items: flex-start;
-        flex-direction: column;
-    }
-
-    .cc-page-actions {
-        justify-content: flex-start;
+        display: none;
     }
 
     .cc-workspace {
         grid-template-columns: 1fr;
-        height: calc(100dvh - 205px);
+        flex: 1 1 auto;
+        height: auto;
+        min-height: 0;
+        max-height: none;
+        border-radius: 16px;
     }
 
     .cc-roster {
@@ -1122,6 +1139,7 @@
     }
 
     .cc-chat {
+        min-height: 0;
         border-radius: 20px;
     }
 }
@@ -1165,24 +1183,25 @@
                 <span class="cc-count">{{ $counselors->count() }}</span>
             </div>
 
-            <div class="cc-counselor-list">
+            <div class="cc-counselor-list" data-presence-endpoint="{{ route('student.presence.index') }}">
                 @forelse($counselors as $c)
                     <button
                         type="button"
                         class="cc-counselor-card"
                         data-counselor-id="{{ $c->id }}"
                         data-name="{{ $c->name }}"
-                        data-status="{{ $c->status ?? 'offline' }}"
+                        data-role="{{ $c->role }}"
+                        data-status="offline"
                         data-specialization="{{ $c->specialization ?? 'General counseling' }}"
                         data-experience="{{ $c->years_of_experience ? $c->years_of_experience . ' years' : 'Not specified' }}"
                         data-availability="{{ is_string($c->availability_schedule ?? null) ? $c->availability_schedule : 'By schedule' }}"
                         data-email="{{ $c->email ?? 'Not available' }}"
-                        data-avatar="{{ $c->profile_picture ? asset($c->profile_picture) : '' }}"
+                        data-avatar="{{ $c->profile_picture_url ?? '' }}"
                         onclick="selectCounselor(this)"
                     >
                         <span class="cc-counselor-avatar">
-                            @if($c->profile_picture)
-                                <img src="{{ asset($c->profile_picture) }}" alt="{{ $c->name }}">
+                            @if($c->profile_picture_url)
+                                <img src="{{ $c->profile_picture_url }}" alt="{{ $c->name }}">
                             @else
                                 {{ strtoupper(substr($c->name, 0, 1)) }}
                             @endif
@@ -1190,10 +1209,13 @@
 
                         <span class="cc-counselor-meta">
                             <span class="cc-counselor-name">{{ $c->name }}</span>
+                            @if($c->role === 'admin')
+                                <span class="cc-counselor-specialty">Head Counselor</span>
+                            @endif
                             <span class="cc-counselor-specialty">{{ $c->specialization ?? 'General counseling' }}</span>
                             <span class="cc-status-line">
-                                <span class="cc-status-dot {{ strtolower($c->status ?? 'offline') }}"></span>
-                                {{ ucfirst($c->status ?? 'offline') }}
+                                <span class="cc-status-dot unknown" data-presence-user-id="{{ $c->id }}" role="img" aria-label="Checking status"></span>
+                                <span data-presence-label-user-id="{{ $c->id }}">Checking status...</span>
                             </span>
                         </span>
                     </button>
@@ -1237,8 +1259,8 @@
                     <div class="cc-chat-copy">
                         <h3 id="chatName">Choose a counselor</h3>
                         <p>
-                            <span class="cc-status-dot" id="chatStatusDot"></span>
-                            <span id="chatStatus">Not selected</span>
+                            <span class="cc-status-dot unknown" id="chatStatusDot" data-presence-user-id="" role="img" aria-label="Checking status"></span>
+                            <span id="chatStatus" data-presence-label-user-id="">Not selected</span>
                         </p>
                     </div>
                 </div>
@@ -1525,6 +1547,8 @@ function renderCounselorData(data) {
 
     const chatDot = document.getElementById('chatStatusDot');
     chatDot.className = 'cc-status-dot ' + String(data.status).toLowerCase();
+    chatDot.dataset.presenceUserId = String(data.id);
+    document.getElementById('chatStatus').dataset.presenceLabelUserId = String(data.id);
 
     const infoAvatar = document.getElementById('infoAvatar');
     if (data.avatar) {
@@ -1825,7 +1849,7 @@ function sendMessage(event) {
             }
             lastTimelineSignature = null; // Force re-render
             renderTimeline(window.timelineCache);
-            alert('Failed to send message: ' + (data.message || 'Unknown error'));
+            window.magiToast('Unable to send the message. Please try again.', 'error');
             return;
         }
 
@@ -1856,7 +1880,7 @@ function sendMessage(event) {
         }
         lastTimelineSignature = null; // Force re-render
         renderTimeline(window.timelineCache);
-        alert('Error sending message: ' + err.message);
+        window.magiToast('Unable to send the message. Please try again.', 'error');
     });
 }
 
@@ -2039,20 +2063,18 @@ async function deleteMessageForMe(messageId) {
         loadMessages(selectedCounselorId);
     } catch (error) {
         console.error('Delete failed:', error);
-        alert('Failed to delete message: ' + error.message);
+        window.magiToast('Unable to delete the message. Please try again.', 'error');
     }
 }
 
 async function unsendMessage(messageId) {
-    const confirmed = typeof magiConfirm === 'function'
-        ? await magiConfirm({
-            title: 'Unsend Message',
-            text: 'Unsend this message for everyone? This cannot be undone.',
-            confirmButtonText: 'Unsend',
-            isDanger: true,
-            icon: 'warning'
-        })
-        : confirm('Unsend this message for everyone? This cannot be undone.');
+    const confirmed = await window.magiConfirm({
+        title: 'Unsend this message?',
+        text: 'It will be removed for everyone and cannot be undone.',
+        confirmButtonText: 'Unsend message',
+        cancelButtonText: 'Keep message',
+        isDanger: true
+    });
 
     if (!confirmed) return;
     
@@ -2077,7 +2099,7 @@ async function unsendMessage(messageId) {
         loadMessages(selectedCounselorId);
     } catch (error) {
         console.error('Unsend failed:', error);
-        alert('Failed to unsend message: ' + error.message);
+        window.magiToast('Unable to unsend the message. Please try again.', 'error');
     }
 }
 
@@ -2169,5 +2191,7 @@ function openMessageMenu(messageId, messageData, event) {
 }</script>
 
 @include('components.video-call-overlay')
+
+<script src="/js/user-presence.js"></script>
 
 @endsection

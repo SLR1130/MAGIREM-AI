@@ -15,6 +15,8 @@ class WellnessResourceSearchService
     private const MEDLINE_HOSTS = ['wsearch.nlm.nih.gov'];
     private const MEDLINE_RESULT_HOSTS = ['medlineplus.gov', 'www.medlineplus.gov', 'wsearch.nlm.nih.gov'];
     private const EUROPE_PMC_HOSTS = ['www.ebi.ac.uk', 'europepmc.org', 'www.europepmc.org'];
+    private const PMC_HOSTS = ['pmc.ncbi.nlm.nih.gov'];
+    private const PMC_IMAGE_HOSTS = ['cdn.ncbi.nlm.nih.gov'];
     private const YOUTUBE_API_HOSTS = ['www.googleapis.com'];
     private const YOUTUBE_THUMBNAIL_HOSTS = ['i.ytimg.com'];
 
@@ -321,7 +323,7 @@ class WellnessResourceSearchService
     {
         $endpoint = (string) config('services.wellness_resources.europe_pmc.endpoint');
         $this->assertAllowedEndpoint($endpoint, self::EUROPE_PMC_HOSTS);
-        $cacheKey = 'wellness:europe-pmc:reader-v2:' . sha1(mb_strtolower($query, 'UTF-8'));
+        $cacheKey = 'wellness:europe-pmc:reader-v3:' . sha1(mb_strtolower($query, 'UTF-8'));
 
         return Cache::remember($cacheKey, (int) config('services.wellness_resources.europe_pmc.cache_ttl', 21600), function () use ($endpoint, $query) {
             $response = $this->http($endpoint)->get($endpoint, [
@@ -340,7 +342,7 @@ class WellnessResourceSearchService
                 throw new \RuntimeException('Europe PMC returned malformed JSON.');
             }
 
-            return collect(data_get($payload, 'resultList.result', []))
+            $results = collect(data_get($payload, 'resultList.result', []))
                 ->filter(fn ($item) => is_array($item) && !empty($item['title']))
                 ->map(function (array $item) {
                     $pmcid = $item['pmcid'] ?? null;
@@ -353,6 +355,7 @@ class WellnessResourceSearchService
 
                     return [
                         'provider' => 'Europe PMC',
+                        'id' => $pmcid,
                         'type' => 'research_metadata',
                         'title' => trim((string) $item['title']),
                         'organization' => data_get($item, 'journalInfo.journal.title') ?? ($item['journalTitle'] ?? 'Europe PMC indexed publication'),
@@ -366,6 +369,11 @@ class WellnessResourceSearchService
                             : 'Abstract text is not shown because this record did not provide a supported reuse license. Open Europe PMC to review available content and terms.',
                         'author' => (string) ($item['authorString'] ?? ''),
                         'license' => $license,
+                        'thumbnail' => null,
+                        'thumbnail_is_permitted' => false,
+                        'thumbnail_alt' => null,
+                        'thumbnail_attribution' => null,
+                        'thumbnail_license_url' => null,
                         'category' => 'Scientific research metadata',
                         'date' => $item['firstPublicationDate'] ?? ($item['pubYear'] ?? null),
                         'url' => $url,
@@ -376,7 +384,122 @@ class WellnessResourceSearchService
                 })
                 ->filter(fn ($item) => $item['url'] && $this->isAllowedResultUrl($item['url'], self::EUROPE_PMC_HOSTS))
                 ->values();
+
+            return $this->addEuropePmcThumbnails($results);
         });
+    }
+
+    /**
+     * Read only figure images embedded by the official PMC article page, and
+     * only for records with an explicit CC0 or CC BY reuse license.
+     */
+    private function addEuropePmcThumbnails(Collection $results): Collection
+    {
+        $eligible = $results
+            ->filter(fn (array $item) => preg_match('/^PMC\d+$/', (string) data_get($item, 'id', '')) === 1
+                && $this->thumbnailLicenseUrl((string) data_get($item, 'license', '')) !== null)
+            ->take(4);
+
+        foreach ($eligible as $index => $item) {
+            $thumbnail = $this->findPmcFigureThumbnail((string) $item['id']);
+            if ($thumbnail === null) {
+                continue;
+            }
+
+            $licenseUrl = $this->thumbnailLicenseUrl((string) $item['license']);
+            $author = trim((string) ($item['author'] ?? ''));
+            $results[$index] = array_merge($item, [
+                'thumbnail' => $thumbnail['url'],
+                'thumbnail_is_permitted' => true,
+                'thumbnail_alt' => $thumbnail['caption'] !== ''
+                    ? Str::limit($thumbnail['caption'], 240, '…')
+                    : 'Figure from ' . $item['title'],
+                'thumbnail_attribution' => 'Figure from ' . ($author !== '' ? $author : 'the article authors')
+                    . ': ' . $item['title'] . '. No changes made.',
+                'thumbnail_license_url' => $licenseUrl,
+            ]);
+        }
+
+        return $results->values();
+    }
+
+    /** @return array{url: string, caption: string}|null */
+    private function findPmcFigureThumbnail(string $pmcid): ?array
+    {
+        $articleUrl = 'https://pmc.ncbi.nlm.nih.gov/articles/' . rawurlencode($pmcid) . '/';
+        $this->assertAllowedEndpoint($articleUrl, self::PMC_HOSTS);
+
+        try {
+            $response = $this->http($articleUrl)
+                ->accept('text/html')
+                ->timeout(min(5, (int) config('services.wellness_resources.timeout', 5)))
+                ->get($articleUrl);
+        } catch (ConnectionException $exception) {
+            \Log::warning('PMC figure lookup failed', ['pmcid' => $pmcid, 'exception' => get_class($exception)]);
+            return null;
+        }
+
+        if (!$response->successful()) {
+            \Log::warning('PMC figure lookup failed', ['pmcid' => $pmcid, 'status' => $response->status()]);
+            return null;
+        }
+
+        $document = new \DOMDocument();
+        $previous = libxml_use_internal_errors(true);
+        $loaded = $document->loadHTML($response->body(), LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+        if (!$loaded) {
+            return null;
+        }
+
+        $xpath = new \DOMXPath($document);
+        $figures = $xpath->query('//figure[.//img[contains(concat(" ", normalize-space(@class), " "), " graphic ")]]');
+        if ($figures === false) {
+            return null;
+        }
+
+        foreach ($figures as $figure) {
+            $images = $xpath->query('.//img[contains(concat(" ", normalize-space(@class), " "), " graphic ")]', $figure);
+            $captions = $xpath->query('.//figcaption', $figure);
+            $caption = $captions !== false && $captions->length > 0
+                ? $this->plainProviderText($captions->item(0)->textContent)
+                : '';
+            if ($images === false || $images->length === 0 || preg_match('/(?:©|copyright|reproduced|reprinted|adapted\s+from|used\s+with\s+permission|courtesy\s+of|biorender|credit\s*:)/iu', $caption) === 1) {
+                continue;
+            }
+
+            $url = trim($images->item(0)->getAttribute('src'));
+            $parts = parse_url($url);
+            $path = (string) ($parts['path'] ?? '');
+            if (!$this->isAllowedResultUrl($url, self::PMC_IMAGE_HOSTS)
+                || preg_match('#^/pmc/blobs/[a-f0-9]+/\d+/[a-f0-9]+/[A-Za-z0-9._-]+\.(?:jpe?g|png|webp)$#i', $path) !== 1) {
+                continue;
+            }
+
+            return ['url' => $url, 'caption' => $caption];
+        }
+
+        return null;
+    }
+
+    private function thumbnailLicenseUrl(string $license): ?string
+    {
+        $license = strtolower(trim($license));
+        if (in_array($license, ['cc0', 'cc0 1.0'], true)
+            || preg_match('#^https?://creativecommons\.org/publicdomain/zero/1\.0/?$#', $license) === 1) {
+            return 'https://creativecommons.org/publicdomain/zero/1.0/';
+        }
+        if (in_array($license, ['cc by', 'cc-by', 'cc by 4.0', 'cc-by-4.0'], true)
+            || preg_match('#^https?://creativecommons\.org/licenses/by/4\.0/?$#', $license) === 1) {
+            return 'https://creativecommons.org/licenses/by/4.0/';
+        }
+        if (in_array($license, ['cc by 3.0', 'cc-by-3.0'], true)
+            || preg_match('#^https?://creativecommons\.org/licenses/by/3\.0/?$#', $license) === 1) {
+            return 'https://creativecommons.org/licenses/by/3.0/';
+        }
+
+        return null;
     }
 
     private function permitsAbstractDisplay(string $license): bool

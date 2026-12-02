@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 
 from flask import jsonify, g, request
+from werkzeug.routing import Rule
 
 from consent_store import ConsentStore
 from deletion_ledger import DeletionLedger, DeletionRequestError
@@ -23,7 +24,6 @@ def _status_code(status: str) -> int:
     return 500
 
 
-@app.post("/internal/memory/delete")
 def delete_memory():
     context = getattr(g, "mindcare_auth", None)
     if context is None:
@@ -42,6 +42,15 @@ def delete_memory():
         return jsonify({"success": False, "error": "deletion_request_rejected", "code": str(exc)}), 403
     except Exception:
         return jsonify({"success": False, "error": "deletion_unavailable"}), 503
+
+
+# The phase-4 test suite imports this disposable route after exercising the
+# shared Flask app.  Register directly with Flask's routing tables in that
+# case; ``app.post`` intentionally rejects late setup, while this preserves
+# the same endpoint without creating a second app or touching production code.
+if 'delete_memory' not in app.view_functions:
+    app.view_functions['delete_memory'] = delete_memory
+    app.url_map.add(Rule('/internal/memory/delete', methods=['POST'], endpoint='delete_memory'))
 
 
 if __name__ == "__main__":

@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0{{ request()->routeIs('student.ai-chat', 'student.community', 'student.coping-toolkit') ? ', viewport-fit=cover' : '' }}">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     @php
         $pageTitle = trim($__env->yieldContent('title'));
@@ -17,9 +18,11 @@
     <meta name="application-name" content="{{ config('branding.name') }}">
     <meta name="theme-color" content="#103f32">
     <link rel="manifest" href="{{ asset('manifest.webmanifest') }}">
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="MAGIREM AI">
     <script defer src="{{ asset('js/pwa-register.js') }}" data-worker-url="{{ asset('service-worker.js') }}"></script>
+    <link rel="stylesheet" href="{{ asset('css/pwa-intro.css') }}?v=4">
     <link rel="stylesheet" href="{{ asset('css/pwa-install.css') }}">
     <script defer src="{{ asset('js/pwa-install.js') }}"></script>
     <link rel="icon" type="image/png" sizes="64x64" href="{{ asset(config('branding.assets.favicon')) }}">
@@ -33,7 +36,7 @@
     
     <!-- Design Tokens (Global Theme System) -->
     <link rel="stylesheet" href="{{ asset('css/design-tokens.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/branding.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/branding.css') }}?v=frontend-recovery-20261201-2200">
     <link rel="stylesheet" href="{{ asset('css/magirem-responsive.css') }}">
 
     <!-- Shared UI primitives (kept separate from the legacy global stylesheet) -->
@@ -58,6 +61,12 @@
             background-color: var(--color-background);
             color: var(--color-text-primary);
             min-height: 100vh;
+        }
+
+        body:is(.student-header-layout, .app-layout) .content-wrapper
+        :is(div, header, section):not(.emergency-hero *):not(.avd-head *):not(.acu-header *):not(.profile-header-card *):not(.notif-page-header *):not(.resource-detail *)
+        :has(> h1) > h1 + p {
+            display: none !important;
         }
 
         :root {
@@ -196,6 +205,14 @@
 
             .app-main {
                 grid-column: 1;
+            }
+        }
+
+        @media (max-width: 1024px) {
+            body.app-layout:has(.student-insights-mobile-dock) .app-sidebar,
+            body.app-layout:has(.student-insights-mobile-dock) #sidebarOverlay,
+            body.app-layout:has(.student-insights-mobile-dock) .app-header .header-mobile-menu {
+                display: none !important;
             }
         }
 
@@ -697,6 +714,13 @@
             font-size: 10px;
             font-weight: 800;
             letter-spacing: .14em;
+        }
+
+        .admin-sidebar .admin-guidance-nav-note {
+            margin: 4px 20px 0;
+            color: #526D60;
+            font-size: 11px;
+            line-height: 1.45;
         }
 
         .admin-sidebar .sidebar-item + .sidebar-item {
@@ -2895,325 +2919,7 @@
         }
     </style>
 
-    <!-- MAGIREM In-App Modal & Notification System -->
-    <script src="{{ asset('js/sweetalert2.all.min.js') }}"></script>
-    <script>
-        if (typeof Swal === 'undefined') {
-            document.write('<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"><\/script>');
-        }
-    </script>
-    <style>
-        .swal2-container {
-            z-index: 100000 !important;
-            font-family: inherit !important;
-        }
-        .swal2-container.swal2-backdrop-show {
-            background: rgba(10, 36, 28, 0.45) !important;
-            backdrop-filter: blur(6px) !important;
-            -webkit-backdrop-filter: blur(6px) !important;
-        }
-        .magi-swal-popup {
-            border-radius: 24px !important;
-            padding: 26px 28px 24px !important;
-            background: #ffffff !important;
-            border: 1px solid rgba(16, 63, 50, 0.12) !important;
-            box-shadow: 0 24px 60px rgba(16, 63, 50, 0.18), 0 8px 24px rgba(0, 0, 0, 0.06) !important;
-            max-width: 440px !important;
-            width: calc(100vw - 32px) !important;
-            box-sizing: border-box !important;
-        }
-        body.dusk-mode .magi-swal-popup {
-            background: #152a23 !important;
-            border-color: rgba(237, 245, 241, 0.12) !important;
-            color: #edf5f1 !important;
-            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5) !important;
-        }
-        .magi-swal-title {
-            font-size: 1.25rem !important;
-            font-weight: 800 !important;
-            color: #103f32 !important;
-            letter-spacing: -0.015em !important;
-            padding: 8px 0 4px !important;
-            margin: 0 !important;
-        }
-        body.dusk-mode .magi-swal-title {
-            color: #edf5f1 !important;
-        }
-        .magi-swal-html {
-            font-size: 0.93rem !important;
-            line-height: 1.55 !important;
-            color: #52675e !important;
-            margin: 8px 0 4px !important;
-            padding: 0 !important;
-            white-space: pre-line !important;
-        }
-        body.dusk-mode .magi-swal-html {
-            color: #9fb6ab !important;
-        }
-        .magi-swal-actions {
-            display: flex !important;
-            gap: 10px !important;
-            margin-top: 22px !important;
-            width: 100% !important;
-            justify-content: flex-end !important;
-        }
-        .magi-swal-btn-confirm {
-            background: #103f32 !important;
-            color: #ffffff !important;
-            border: none !important;
-            border-radius: 12px !important;
-            padding: 11px 22px !important;
-            font-size: 0.92rem !important;
-            font-weight: 700 !important;
-            cursor: pointer !important;
-            transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1) !important;
-            box-shadow: 0 4px 14px rgba(16, 63, 50, 0.22) !important;
-            outline: none !important;
-            display: inline-flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-        }
-        .magi-swal-btn-confirm:hover {
-            background: #174f3f !important;
-            transform: translateY(-1px) !important;
-            box-shadow: 0 6px 18px rgba(16, 63, 50, 0.3) !important;
-        }
-        .magi-swal-btn-danger {
-            background: #dc2626 !important;
-            color: #ffffff !important;
-            border: none !important;
-            border-radius: 12px !important;
-            padding: 11px 22px !important;
-            font-size: 0.92rem !important;
-            font-weight: 700 !important;
-            cursor: pointer !important;
-            transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1) !important;
-            box-shadow: 0 4px 14px rgba(220, 38, 38, 0.25) !important;
-            outline: none !important;
-            display: inline-flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-        }
-        .magi-swal-btn-danger:hover {
-            background: #b91c1c !important;
-            transform: translateY(-1px) !important;
-            box-shadow: 0 6px 18px rgba(220, 38, 38, 0.32) !important;
-        }
-        .magi-swal-btn-cancel {
-            background: #f1f5f3 !important;
-            color: #3f554b !important;
-            border: 1px solid rgba(16, 63, 50, 0.12) !important;
-            border-radius: 12px !important;
-            padding: 11px 20px !important;
-            font-size: 0.92rem !important;
-            font-weight: 600 !important;
-            cursor: pointer !important;
-            transition: all 0.18s ease !important;
-            outline: none !important;
-            display: inline-flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-        }
-        body.dusk-mode .magi-swal-btn-cancel {
-            background: #1c362d !important;
-            color: #cde0d7 !important;
-            border-color: rgba(237, 245, 241, 0.14) !important;
-        }
-        .magi-swal-btn-cancel:hover {
-            background: #e4eee9 !important;
-            color: #103f32 !important;
-        }
-        body.dusk-mode .magi-swal-btn-cancel:hover {
-            background: #244439 !important;
-            color: #ffffff !important;
-        }
-        .swal2-icon {
-            margin: 4px auto 14px !important;
-            transform: scale(0.9) !important;
-        }
-        .swal2-icon.swal2-warning { border-color: #f59e0b !important; color: #f59e0b !important; }
-        .swal2-icon.swal2-question { border-color: #236b55 !important; color: #236b55 !important; }
-        .swal2-icon.swal2-success { border-color: #10b981 !important; color: #10b981 !important; }
-        .swal2-icon.swal2-error { border-color: #ef4444 !important; color: #ef4444 !important; }
-        .magi-toast-popup {
-            border-radius: 14px !important;
-            padding: 12px 18px !important;
-            font-size: 0.92rem !important;
-            border: 1px solid rgba(16, 63, 50, 0.12) !important;
-            box-shadow: 0 12px 30px rgba(16, 63, 50, 0.14) !important;
-        }
-        body.dusk-mode .magi-toast-popup {
-            background: #152a23 !important;
-            color: #edf5f1 !important;
-            border-color: rgba(237, 245, 241, 0.15) !important;
-        }
-    </style>
-    <script>
-        // Global MAGIREM UI Dialog System
-        window.magiConfirm = function(options) {
-            if (typeof options === 'string') {
-                options = { text: options };
-            }
-            options = options || {};
-            const isDanger = Boolean(options.isDanger);
-            return Swal.fire({
-                title: options.title || (isDanger ? 'Are you sure?' : 'Please Confirm'),
-                text: options.text || '',
-                html: options.html,
-                icon: options.icon || (isDanger ? 'warning' : 'question'),
-                showCancelButton: true,
-                confirmButtonText: options.confirmButtonText || (isDanger ? 'Yes, proceed' : 'Confirm'),
-                cancelButtonText: options.cancelButtonText || 'Cancel',
-                buttonsStyling: false,
-                customClass: {
-                    popup: 'magi-swal-popup',
-                    title: 'magi-swal-title',
-                    htmlContainer: 'magi-swal-html',
-                    actions: 'magi-swal-actions',
-                    confirmButton: isDanger ? 'magi-swal-btn-danger' : 'magi-swal-btn-confirm',
-                    cancelButton: 'magi-swal-btn-cancel'
-                },
-                reverseButtons: true,
-                focusCancel: isDanger
-            }).then(function(result) {
-                return Boolean(result.isConfirmed);
-            });
-        };
-
-        window.magiAlert = function(text, type, title) {
-            type = type || 'info';
-            if (typeof text === 'object' && text !== null) {
-                const opt = text;
-                text = opt.text || opt.message || '';
-                type = opt.type || opt.icon || 'info';
-                title = opt.title || null;
-            }
-            const defaultTitles = {
-                success: 'Success',
-                error: 'Notice',
-                warning: 'Warning',
-                info: 'Information',
-                question: 'Confirm'
-            };
-            return Swal.fire({
-                title: title || defaultTitles[type] || 'Notice',
-                text: String(text || ''),
-                icon: type,
-                confirmButtonText: 'OK',
-                buttonsStyling: false,
-                customClass: {
-                    popup: 'magi-swal-popup',
-                    title: 'magi-swal-title',
-                    htmlContainer: 'magi-swal-html',
-                    actions: 'magi-swal-actions',
-                    confirmButton: 'magi-swal-btn-confirm'
-                }
-            });
-        };
-
-        window.magiToast = function(title, icon) {
-            icon = icon || 'success';
-            return Swal.mixin({
-                toast: true,
-                position: 'top-end',
-                showConfirmButton: false,
-                timer: 3500,
-                timerProgressBar: true,
-                customClass: {
-                    popup: 'magi-toast-popup'
-                },
-                didOpen: function(toast) {
-                    toast.addEventListener('mouseenter', Swal.stopTimer);
-                    toast.addEventListener('mouseleave', Swal.resumeTimer);
-                }
-            }).fire({
-                icon: icon,
-                title: title
-            });
-        };
-
-        // Override native window.alert with in-app modal
-        window.alert = function(message) {
-            window.magiAlert(message, 'info');
-        };
-
-        // Global interceptor for forms and buttons with data-confirm
-        document.addEventListener('submit', function(e) {
-            const form = e.target;
-            if (!form || !form.dataset) return;
-            const confirmMsg = form.dataset.confirm;
-            if (confirmMsg && !form.dataset.confirmed) {
-                e.preventDefault();
-                e.stopImmediatePropagation();
-                const isDanger = form.dataset.confirmDanger === 'true';
-                window.magiConfirm({
-                    title: form.dataset.confirmTitle || (isDanger ? 'Are you sure?' : 'Please Confirm'),
-                    text: confirmMsg,
-                    isDanger: isDanger,
-                    confirmButtonText: form.dataset.confirmBtn || (isDanger ? 'Yes, proceed' : 'Confirm')
-                }).then(function(confirmed) {
-                    if (confirmed) {
-                        form.dataset.confirmed = 'true';
-                        form.submit();
-                    }
-                });
-                return false;
-            }
-        }, true);
-
-        document.addEventListener('click', function(e) {
-            const submitBtn = e.target.closest('button[data-confirm][type="submit"], input[data-confirm][type="submit"]');
-            if (submitBtn && submitBtn.dataset.confirmed !== 'true') {
-                const form = submitBtn.form || submitBtn.closest('form');
-                if (form) {
-                    e.preventDefault();
-                    e.stopImmediatePropagation();
-                    const isDanger = submitBtn.dataset.confirmDanger === 'true';
-                    window.magiConfirm({
-                        title: submitBtn.dataset.confirmTitle || (isDanger ? 'Are you sure?' : 'Please Confirm'),
-                        text: submitBtn.dataset.confirm,
-                        isDanger: isDanger,
-                        confirmButtonText: submitBtn.dataset.confirmBtn || (isDanger ? 'Yes, proceed' : 'Confirm')
-                    }).then(function(confirmed) {
-                        if (confirmed) {
-                            submitBtn.dataset.confirmed = 'true';
-                            if (submitBtn.name) {
-                                const hidden = document.createElement('input');
-                                hidden.type = 'hidden';
-                                hidden.name = submitBtn.name;
-                                hidden.value = submitBtn.value;
-                                form.appendChild(hidden);
-                            }
-                            form.submit();
-                        }
-                    });
-                    return;
-                }
-            }
-
-            const trigger = e.target.closest('a[data-confirm], button[data-confirm]:not([type="submit"])');
-            if (!trigger || trigger.dataset.confirmed === 'true') return;
-
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            const isDanger = trigger.dataset.confirmDanger === 'true';
-            window.magiConfirm({
-                title: trigger.dataset.confirmTitle || (isDanger ? 'Are you sure?' : 'Please Confirm'),
-                text: trigger.dataset.confirm,
-                isDanger: isDanger,
-                confirmButtonText: trigger.dataset.confirmBtn || (isDanger ? 'Yes, proceed' : 'Confirm')
-            }).then(function(confirmed) {
-                if (confirmed) {
-                    trigger.dataset.confirmed = 'true';
-                    if (trigger.tagName === 'A') {
-                        window.location.href = trigger.href;
-                    } else {
-                        trigger.click();
-                    }
-                }
-            });
-        }, true);
-    </script>
+    @include('partials.magirem-alert-system')
     @stack('head')
 </head>
 @php
@@ -3237,19 +2943,27 @@
 
     // Counselor/admin shell flags keep each role scoped to its own workspace.
     $showCounselorShell = auth()->check()
-        && auth()->user()->isCounselor()
-        && (request()->routeIs('counselor.*') || request()->routeIs('student.community*'));
+        && auth()->user()->canAccessGuidanceWorkspace()
+        && (request()->routeIs('counselor.*')
+            || request()->routeIs('student.community*')
+            || (auth()->user()->isCounselor() && request()->routeIs('account.profile.*')));
 
     $showAdminShell = auth()->check()
         && auth()->user()->isAdmin()
-        && (request()->routeIs('admin.*') || request()->routeIs('student.community*'));
+        && (request()->routeIs('admin.*')
+            || request()->routeIs('counselor.*')
+            || request()->routeIs('student.community*')
+            || request()->routeIs('account.profile.*'));
 
     // Route-aware counselor header copy.
     $counselorHeaderTitle = 'Counselor Workspace';
     $counselorHeaderSection = 'Workspace';
 
     if ($showCounselorShell) {
-        if (request()->routeIs('counselor.dashboard')) {
+        if (request()->routeIs('account.profile.*')) {
+            $counselorHeaderTitle = 'Profile settings';
+            $counselorHeaderSection = 'Account';
+        } elseif (request()->routeIs('counselor.dashboard')) {
             $counselorHeaderTitle = 'Dashboard';
             $counselorHeaderSection = 'Overview';
         } elseif (request()->routeIs('counselor.students', 'counselor.student-profile')) {
@@ -3276,10 +2990,10 @@
             : 'guest-layout';
     } elseif ($showStudentShell) {
         $bodyClass = $showStudentInsightsSidebar ? 'app-layout' : 'student-header-layout';
-    } elseif ($showCounselorShell) {
-        $bodyClass = 'app-layout counselor-layout';
     } elseif ($showAdminShell) {
         $bodyClass = 'app-layout admin-layout';
+    } elseif ($showCounselorShell) {
+        $bodyClass = 'app-layout counselor-layout';
     } elseif (auth()->check()) {
         $bodyClass = 'app-layout';
     } else {
@@ -3288,6 +3002,7 @@
 @endphp
 
 <body class="{{ $bodyClass }}">
+    @include('partials.pwa-intro')
     @auth
     @if($showStudentInsightsSidebar)
         @include('partials.student-shell')
@@ -3304,7 +3019,7 @@
         @if($showStudentInsightsSidebar)
             @include('partials.student-sidebar')
 
-        @elseif($showCounselorShell)
+        @elseif($showCounselorShell && !$showAdminShell)
             <!-- Counselor Brand -->
             <a href="{{ route('counselor.dashboard') }}" class="counselor-brand" aria-label="{{ config('branding.name') }} Counselor Dashboard">
                 <span class="counselor-brand-mark" aria-hidden="true">
@@ -3387,15 +3102,15 @@
             <div class="counselor-sidebar-footer">
                 <div class="counselor-sidebar-user">
                     <span class="counselor-sidebar-avatar">
-                        @if(auth()->user()->profile_picture)
-                            <img src="{{ asset(auth()->user()->profile_picture) }}" alt="{{ auth()->user()->name }}">
+                        @if(auth()->user()->profile_picture_url)
+                            <img src="{{ auth()->user()->profile_picture_url }}" alt="{{ auth()->user()->name }}">
                         @else
                             {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
                         @endif
                     </span>
                     <span class="counselor-sidebar-user-copy">
                         <strong>{{ auth()->user()->name }}</strong>
-                        <span>University Counselor</span>
+                        <span>{{ auth()->user()->isAdmin() ? 'Head Counselor' : 'University Counselor' }}</span>
                     </span>
                 </div>
             </div>
@@ -3422,6 +3137,16 @@
                     <div class="sidebar-section-title">Workspace</div>
 
                     <div class="sidebar-item">
+                        <a href="{{ route('counselor.dashboard') }}"
+                           class="sidebar-link {{ request()->routeIs('counselor.dashboard') ? 'active' : '' }}" @if(request()->routeIs('counselor.dashboard')) aria-current="page" @endif>
+                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 21s-7-4.35-7-11V5l7-3 7 3v5c0 6.65-7 11-7 11zm-3-9 2 2 4-4"/>
+                            </svg>
+                            <span class="sidebar-link-label">Head Counselor</span>
+                        </a>
+                    </div>
+
+                    <div class="sidebar-item">
                         <a href="{{ route('admin.dashboard') }}"
                            class="sidebar-link {{ request()->routeIs('admin.dashboard') ? 'active' : '' }}" @if(request()->routeIs('admin.dashboard')) aria-current="page" @endif>
                             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -3444,11 +3169,39 @@
                 </div>
 
                 <div class="sidebar-section">
+                    <div class="sidebar-section-title">Counseling</div>
+
+                    <div class="sidebar-item">
+                        <a href="{{ route('counselor.students') }}"
+                           class="sidebar-link {{ request()->routeIs('counselor.students', 'counselor.student-profile') ? 'active' : '' }}" @if(request()->routeIs('counselor.students', 'counselor.student-profile')) aria-current="page" @endif>
+                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8m11 18v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>
+                            <span class="sidebar-link-label">Students</span>
+                        </a>
+                    </div>
+
+                    <div class="sidebar-item">
+                        <a href="{{ route('counselor.messages') }}"
+                           class="sidebar-link {{ request()->routeIs('counselor.messages', 'counselor.chat') ? 'active' : '' }}" @if(request()->routeIs('counselor.messages', 'counselor.chat')) aria-current="page" @endif>
+                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M8 10h.01M12 10h.01M16 10h.01M21 12c0 4-4 7-9 7-1.4 0-2.8-.25-4-.72L3 19l1.3-3.4A6.3 6.3 0 013 12c0-4 4-7 9-7s9 3 9 7z"/></svg>
+                            <span class="sidebar-link-label">Messages</span>
+                        </a>
+                    </div>
+
+                    <div class="sidebar-item">
+                        <a href="{{ route('counselor.appointments') }}"
+                           class="sidebar-link {{ request()->routeIs('counselor.appointments*') ? 'active' : '' }}" @if(request()->routeIs('counselor.appointments*')) aria-current="page" @endif>
+                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M8 7V3m8 4V3M5 10h14M5 5h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2z"/></svg>
+                            <span class="sidebar-link-label">Appointments</span>
+                        </a>
+                    </div>
+                </div>
+
+                <div class="sidebar-section">
                     <div class="sidebar-section-title">Administration</div>
 
                     <div class="sidebar-item">
                         <a href="{{ route('admin.users') }}"
-                           class="sidebar-link {{ request()->routeIs('admin.users', 'admin.create-user') ? 'active' : '' }}" @if(request()->routeIs('admin.users', 'admin.create-user')) aria-current="page" @endif>
+                           class="sidebar-link {{ request()->routeIs('admin.users', 'admin.create-user', 'admin.reviewers.*') ? 'active' : '' }}" @if(request()->routeIs('admin.users', 'admin.create-user', 'admin.reviewers.*')) aria-current="page" @endif>
                             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"
                                       d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8m11 18v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>
@@ -3500,8 +3253,8 @@
             <div class="admin-sidebar-footer">
                 <div class="admin-sidebar-user">
                     <span class="admin-sidebar-avatar">
-                        @if(auth()->user()->profile_picture)
-                            <img src="{{ asset(auth()->user()->profile_picture) }}"
+                        @if(auth()->user()->profile_picture_url)
+                            <img src="{{ auth()->user()->profile_picture_url }}"
                                  alt="{{ auth()->user()->name }}">
                         @else
                             {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
@@ -3557,9 +3310,12 @@
             @elseif($showAdminShell)
                 @php
                     $adminHeaderSection = match (true) {
+                        request()->routeIs('admin.guidance-operations') => 'Head Counselor · Operations',
+                        request()->routeIs('account.profile.*') => 'Profile settings',
                         request()->routeIs('admin.dashboard') => 'Dashboard',
                         request()->routeIs('student.community*') => 'Community Circle',
                         request()->routeIs('admin.create-user') => 'Create user',
+                        request()->routeIs('admin.users') && request()->query('role') === 'student' => 'Students',
                         request()->routeIs('admin.users') => 'Users',
                         request()->routeIs('admin.account-verification.*') => 'Account verification',
                         request()->routeIs('admin.reports') => 'Reports',
@@ -3590,8 +3346,8 @@
             <div class="header-user-menu">
                 <button class="header-user-button" onclick="toggleUserDropdown()" title="Profile" aria-label="Open account menu">
                     <div class="header-user-avatar">
-                        @if(auth()->user()->profile_picture)
-                            <img src="{{ asset(auth()->user()->profile_picture) }}" alt="Profile">
+                        @if(auth()->user()->profile_picture_url)
+                            <img src="{{ auth()->user()->profile_picture_url }}" alt="Profile">
                         @else
                             {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
                         @endif
@@ -3600,7 +3356,7 @@
                     @if($showCounselorShell)
                         <span class="counselor-header-user-copy">
                             <strong>{{ auth()->user()->name }}</strong>
-                            <small>Counselor</small>
+                            <small>{{ auth()->user()->isAdmin() ? 'Head Counselor' : 'Counselor' }}</small>
                         </span>
                         <svg class="counselor-header-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M6 9l6 6 6-6"/>
@@ -3611,8 +3367,8 @@
                 <div class="user-dropdown-menu" id="userDropdownMenu">
                     <div class="user-dropdown-header">
                         <div class="header-user-avatar">
-                            @if(auth()->user()->profile_picture)
-                                <img src="{{ asset(auth()->user()->profile_picture) }}" alt="Profile">
+                            @if(auth()->user()->profile_picture_url)
+                                <img src="{{ auth()->user()->profile_picture_url }}" alt="Profile">
                             @else
                                 {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
                             @endif
@@ -3631,6 +3387,11 @@
                         </svg>
                         View Profile
                     </button>
+                    @else
+                    <a class="user-dropdown-item" href="{{ route('account.profile.edit') }}">
+                        <svg style="width: 0.9rem; height: 0.9rem; margin-right: 0.4rem; vertical-align: middle;" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                        Edit profile
+                    </a>
                     @endif
 
                     <form action="{{ route('logout') }}" method="POST" style="width: 100%;">
@@ -3714,7 +3475,7 @@
                 </div>
             @endif
             
-            <form action="{{ route('student.profile.update') }}" method="POST" enctype="multipart/form-data" class="profile-form">
+            <form action="{{ route('account.profile.update') }}" method="POST" enctype="multipart/form-data" class="profile-form">
                 @csrf
                 @method('PUT')
                 
@@ -3722,22 +3483,26 @@
                 <div class="profile-photo-section">
                     <div class="profile-photo-wrapper">
                         <div class="profile-photo" id="avatarDisplay">
-                            @if(auth()->user()->profile_picture)
-                                <img src="{{ asset(auth()->user()->profile_picture) }}" alt="Profile Photo">
+                            @if(auth()->user()->profile_picture_url)
+                                <img src="{{ auth()->user()->profile_picture_url }}" alt="Profile photo">
                             @else
                                 <div class="profile-photo-placeholder">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</div>
                             @endif
                         </div>
-                        <label for="profilePicture" class="photo-upload-btn" title="Change profile picture">
+                        <button type="button" class="photo-upload-btn" data-profile-photo-trigger="profilePicture" aria-controls="profilePicture" aria-label="Choose profile photo">
                             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
                             </svg>
-                        </label>
-                        <input type="file" id="profilePicture" name="profile_picture" accept="image/jpeg,image/png,image/webp,image/jpg" onchange="previewImage(event)" style="display: none;">
+                        </button>
+                        <input type="file" id="profilePicture" name="profile_picture" accept="image/jpeg,image/png,image/webp" data-profile-photo-input aria-describedby="profilePhotoStatus" style="display: none;">
                     </div>
                     <div class="profile-photo-info">
                         <p class="profile-photo-name">{{ auth()->user()->name }}</p>
                         <p class="profile-photo-role">{{ ucfirst(auth()->user()->role) }}</p>
+                        <p id="profilePhotoStatus" data-profile-photo-status role="status" aria-live="polite">JPEG, PNG, or WebP. Maximum 5 MB.</p>
+                        @if(auth()->user()->profile_picture)
+                            <button type="submit" class="btn-cancel" name="remove_profile_picture" value="1">Remove photo</button>
+                        @endif
                     </div>
                 </div>
 
@@ -3754,23 +3519,24 @@
 
                     <div class="profile-form-group">
                         <label for="email">Email</label>
-                        <input type="email" id="email" name="email" value="{{ old('email', auth()->user()->email) }}" required placeholder="Enter your email">
+                        <input type="email" id="email" value="{{ auth()->user()->email }}" readonly aria-describedby="profileProtectedDetails">
                     </div>
 
                     <div class="profile-form-group">
                         <label for="student_id">Student ID</label>
-                        <input type="text" id="student_id" name="student_id" value="{{ old('student_id', auth()->user()->student_id) }}" placeholder="Your student ID">
+                        <input type="text" id="student_id" value="{{ auth()->user()->student_id }}" readonly aria-describedby="profileProtectedDetails">
                     </div>
 
                     <div class="profile-form-group">
                         <label for="year_level">Year Level</label>
-                        <input type="text" id="year_level" name="year_level" value="{{ old('year_level', auth()->user()->year_level) }}" placeholder="e.g., 1st Year, 2nd Year">
+                        <input type="text" id="year_level" value="{{ auth()->user()->year_level }}" readonly aria-describedby="profileProtectedDetails">
                     </div>
 
                     <div class="profile-form-group">
                         <label for="program">Program</label>
-                        <input type="text" id="program" name="program" value="{{ old('program', auth()->user()->program) }}" placeholder="Your degree program">
+                        <input type="text" id="program" value="{{ auth()->user()->program }}" readonly aria-describedby="profileProtectedDetails">
                     </div>
+                    <p id="profileProtectedDetails" class="form-help-text">Institutional account details are managed separately.</p>
 
                     <div class="profile-form-group">
                         <label for="bio">Bio</label>
@@ -3783,6 +3549,7 @@
                 <div class="profile-actions">
                     <button type="submit" class="btn-save">Save Changes</button>
                     <button type="button" class="btn-cancel" data-profile-close>Cancel</button>
+                    <span class="form-help-text">To reset your password, sign out and choose “Forgot password” on the sign-in page.</span>
                 </div>
 
                 <div class="profile-divider"></div>
@@ -3810,6 +3577,10 @@
     <main class="guest-main">
         @yield('content')
     </main>
+    @endif
+
+    @if($showStudentInsightsSidebar)
+        @include('partials.student-insights-mobile-dock')
     @endif
 
     @else
@@ -4025,30 +3796,44 @@
         }
 
 
-        function previewImage(event) {
-            const file = event.target.files[0];
-            if (file) {
-                // Validate file type
-                const validTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg'];
-                if (!validTypes.includes(file.type)) {
-                    alert('Please upload a valid image (JPEG, PNG, or WebP)');
-                    return;
-                }
+        document.addEventListener('click', function (event) {
+            const trigger = event.target.closest('[data-profile-photo-trigger]');
+            if (!trigger) return;
+            const input = document.getElementById(trigger.dataset.profilePhotoTrigger);
+            if (input) input.click();
+        });
 
-                // Validate file size (max 2MB)
-                if (file.size > 2 * 1024 * 1024) {
-                    alert('Image size must be less than 2MB');
-                    return;
-                }
+        document.addEventListener('change', function (event) {
+            const input = event.target.closest('[data-profile-photo-input]');
+            if (!input || !input.files || !input.files[0]) return;
 
-                const reader = new FileReader();
-                reader.onload = function(e) {
-                    const avatarDisplay = document.getElementById('avatarDisplay');
-                    avatarDisplay.innerHTML = `<img src="${e.target.result}" alt="Preview" style="width: 100%; height: 100%; object-fit: cover;">`;
-                };
-                reader.readAsDataURL(file);
+            const file = input.files[0];
+            const status = input.closest('form')?.querySelector('[data-profile-photo-status]');
+            const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+            if (!allowedTypes.includes(file.type) || file.size > 5 * 1024 * 1024) {
+                input.value = '';
+                if (status) status.textContent = file.size > 5 * 1024 * 1024
+                    ? 'Choose an image no larger than 5 MB.'
+                    : 'Choose a JPEG, PNG, or WebP image.';
+                return;
             }
-        }
+
+            const form = input.closest('form');
+            const avatar = form?.querySelector('.profile-photo, .student-settings-avatar, .account-profile__avatar');
+            if (!avatar) return;
+
+            const previous = avatar.querySelector('[data-profile-photo-preview]');
+            if (previous?.dataset.previewUrl) URL.revokeObjectURL(previous.dataset.previewUrl);
+            const preview = previous || document.createElement('img');
+            const initial = avatar.querySelector('[data-profile-photo-initial], [data-settings-avatar-initial], .profile-photo-placeholder');
+            if (initial) initial.hidden = true;
+            preview.dataset.profilePhotoPreview = '';
+            preview.alt = 'Profile photo preview';
+            preview.dataset.previewUrl = URL.createObjectURL(file);
+            preview.src = preview.dataset.previewUrl;
+            if (!previous) avatar.prepend(preview);
+            if (status) status.textContent = 'Photo selected. Save your profile to upload it.';
+        });
 
         // ===== ACCOUNT POPOVER FUNCTIONS =====
         window.openAccountPopover = function (trigger) {
@@ -4153,6 +3938,51 @@
             }
         });
     </script>
-    @include('partials.pwa-install')
+    @if(request()->routeIs('home'))
+        @include('partials.pwa-install')
+    @endif
+@if(auth()->check() && auth()->user()->isApproved() && auth()->user()->is_active)
+    <script>
+        (function () {
+            const pingUrl = @json(auth()->user()->isStudent()
+                ? route('student.presence.ping')
+                : route('counselor.presence.ping'));
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
+            if (!csrfToken) {
+                console.error('Presence heartbeat is unavailable: CSRF token is missing.');
+                return;
+            }
+
+            let pingPending = false;
+            function pingPresence() {
+                if (pingPending || document.visibilityState !== 'visible') return;
+                pingPending = true;
+                fetch(pingUrl, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'X-CSRF-TOKEN': csrfToken,
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                }).then(function (response) {
+                    if (!response.ok) throw new Error('Presence heartbeat failed with HTTP ' + response.status);
+                }).catch(function (error) {
+                    console.error(error);
+                }).finally(function () {
+                    pingPending = false;
+                });
+            }
+
+            pingPresence();
+            window.setInterval(pingPresence, 25000);
+            document.addEventListener('visibilitychange', pingPresence);
+            window.addEventListener('pageshow', pingPresence);
+        })();
+    </script>
+@endif
+@if(auth()->check() && auth()->user()->isStudent() && auth()->user()->isApproved() && auth()->user()->is_active)
+    @include('components.video-call-overlay')
+@endif
 </body>
 </html>

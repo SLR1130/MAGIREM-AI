@@ -100,7 +100,26 @@ class AppointmentLifecycleService
         return $appointment->status === 'confirmed'
             && $appointment->session_outcome === null
             && $appointment->counselor_id !== null
-            && $this->window($appointment, $now)['is_open'];
+            && !$this->window($appointment, $now)['is_overdue'];
+    }
+
+    public function studentCanIndicateReadiness(Appointment $appointment, ?Carbon $now = null): bool
+    {
+        if ($appointment->status !== 'confirmed' || $appointment->session_outcome !== null
+            || $appointment->counselor_id === null || $appointment->appointment_date === null) {
+            return false;
+        }
+
+        $window = $this->window($appointment, $now);
+
+        return $window['now']->betweenIncluded($window['start']->copy()->subMinutes(30), $window['grace_end']);
+    }
+
+    public function studentCanWithdrawReadiness(Appointment $appointment): bool
+    {
+        return $appointment->status === 'confirmed'
+            && $appointment->session_outcome === null
+            && $appointment->student_ready_at !== null;
     }
 
     /**
@@ -127,7 +146,7 @@ class AppointmentLifecycleService
             ->orderBy('appointment_date')
             ->get();
 
-        return $appointments->first(fn (Appointment $appointment) => $this->window($appointment, $now)['is_open']);
+        return $appointments->first(fn (Appointment $appointment) => !$this->window($appointment, $now)['is_overdue']);
     }
 
     public function recordOutcome(
@@ -161,8 +180,19 @@ class AppointmentLifecycleService
                     throw ValidationException::withMessages(['reason' => 'A verification note is required for non-call attendance.']);
                 }
                 if ($evidence === 'online_call') {
-                    $call = DB::table('video_calls')->where('appointment_id', $locked->id)
-                        ->whereNotNull('accepted_at')->whereNotNull('ended_at')->latest('id')->first();
+                    // A call from an earlier schedule is not proof of attendance
+                    // for a later rescheduled session. Require a new call after
+                    // the latest recorded reschedule; old call records remain intact.
+                    $latestReschedule = AppointmentStatusHistory::where('appointment_id', $locked->id)
+                        ->where('from_status', 'confirmed')->where('to_status', 'confirmed')
+                        ->where('reason', 'like', 'Rescheduled from %')
+                        ->orderByDesc('id')->first();
+                    $callQuery = DB::table('video_calls')->where('appointment_id', $locked->id)
+                        ->whereNotNull('accepted_at')->whereNotNull('ended_at');
+                    if ($latestReschedule) {
+                        $callQuery->where('created_at', '>', $latestReschedule->created_at);
+                    }
+                    $call = $callQuery->latest('id')->first();
                     if (!$call) {
                         throw ValidationException::withMessages(['attendance_evidence' => 'No completed linked video call is available for this appointment.']);
                     }
@@ -178,6 +208,7 @@ class AppointmentLifecycleService
             $locked->session_outcome = $outcome;
             $locked->outcome_reason = trim((string) $reason) ?: null;
             $locked->attendance_evidence = $evidence ?: null;
+            $locked->student_ready_at = null;
             $locked->outcome_verified_at = now();
             $locked->outcome_verified_by = $actorId;
             if ($outcome === 'completed') {

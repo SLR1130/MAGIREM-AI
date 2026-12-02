@@ -8,6 +8,8 @@
         </div>
     </div>
 
+    <div id="monitoring-action-feedback" class="alert d-none" role="status" aria-live="polite"></div>
+
     <!-- Alert Summary -->
     <div class="row mb-4">
         <div class="col-md-3">
@@ -126,45 +128,38 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    // Acknowledge alert
-    document.querySelectorAll('.acknowledge-alert').forEach(btn => {
-        btn.addEventListener('click', function() {
-            const alertId = this.dataset.alertId;
-            fetch(`/counselor/alerts/${alertId}/acknowledge`, {
-                method: 'POST',
-                headers: {
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
-                    'Content-Type': 'application/json'
-                }
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    alert('Alert acknowledged');
-                    location.reload();
-                }
-            });
-        });
-    });
+    const feedback = document.getElementById('monitoring-action-feedback');
+    document.querySelectorAll('.acknowledge-alert, .resolve-alert').forEach(button => {
+        button.addEventListener('click', async function() {
+            const action = button.classList.contains('resolve-alert') ? 'resolve' : 'acknowledge';
+            const buttons = button.closest('.alert-item').querySelectorAll('button');
+            buttons.forEach(item => { item.disabled = true; });
+            feedback.className = 'alert alert-info';
+            feedback.textContent = 'Saving your update...';
 
-    // Resolve alert
-    document.querySelectorAll('.resolve-alert').forEach(btn => {
-        btn.addEventListener('click', function() {
-            const alertId = this.dataset.alertId;
-            fetch(`/counselor/alerts/${alertId}/resolve`, {
-                method: 'POST',
-                headers: {
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
-                    'Content-Type': 'application/json'
+            try {
+                const response = await fetch(`/counselor/alerts/${encodeURIComponent(button.dataset.alertId)}/${action}`, {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json'
+                    }
+                });
+                if (!response.ok) {
+                    throw new Error(response.status === 419 ? 'Your session expired. Refresh the page and sign in again.' : 'Could not update this alert. Please refresh and try again.');
                 }
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    alert('Alert resolved');
-                    location.reload();
-                }
-            });
+                const data = await response.json();
+                if (!data.success) throw new Error('Could not update this alert. Please try again.');
+                feedback.className = 'alert alert-success';
+                feedback.textContent = action === 'resolve' ? 'Alert resolved.' : 'Alert acknowledged.';
+                window.setTimeout(() => window.location.reload(), 1200);
+            } catch (error) {
+                feedback.className = 'alert alert-danger';
+                feedback.textContent = error.message && error.message.startsWith('Your session')
+                    ? error.message : 'Could not update this alert. Check your connection and try again.';
+                buttons.forEach(item => { item.disabled = false; });
+            }
         });
     });
 });

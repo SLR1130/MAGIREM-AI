@@ -72,7 +72,7 @@ final class MagiResourceRecommendationService
             self::forgetForUser((int) $user->id);
             return ['state' => 'no_resources'];
         }
-        // Only preselect candidates to keep the local model's context bounded.
+        // Only preselect candidates to keep Gemini's context bounded.
         // Lexical overlap is not presented as an inferred student topic; MAGI
         // still selects from the catalog and supplies evidence and reasons.
         $terms = collect($messages)->flatMap(function ($message) {

@@ -39,7 +39,7 @@ class CommunityInstantPublishingTest extends TestCase
             'message' => 'A safe synthetic campus post shared immediately.',
             'category' => 'general',
             'is_anonymous' => 1,
-        ])->assertRedirect()->assertSessionHas('success', 'Your post has been shared with the community.');
+        ])->assertRedirect()->assertSessionHas('success', 'Your post is now live in Community Circle.');
 
         $post = CommunityMessage::where('user_id', $a->id)->latest('id')->firstOrFail();
         $this->assertTrue($post->is_approved);
@@ -64,7 +64,7 @@ class CommunityInstantPublishingTest extends TestCase
             ->assertOk()->assertJsonFragment(['content' => 'Synthetic supportive comment']);
     }
 
-    public function test_explicit_safety_signal_is_flagged_and_visible_only_to_its_author_until_review(): void
+    public function test_explicit_safety_signal_stays_private_for_a_safety_check(): void
     {
         $author = $this->student('Synthetic safety author', 'Bongabong');
         $viewer = $this->student('Synthetic safety viewer', 'Calapan');
@@ -73,7 +73,7 @@ class CommunityInstantPublishingTest extends TestCase
             'message' => 'I want to kill myself right now.',
             'category' => 'general',
             'is_anonymous' => 1,
-        ])->assertRedirect()->assertSessionHas('success', 'Your post is under review. You can find it in My Posts.');
+        ])->assertRedirect()->assertSessionHas('success', 'A private safety check is needed for this post. You can find it in My Posts.');
 
         $post = CommunityMessage::where('user_id', $author->id)->latest('id')->firstOrFail();
         $this->assertFalse($post->is_approved);
@@ -83,7 +83,7 @@ class CommunityInstantPublishingTest extends TestCase
         $this->actingAs($viewer)->get(route('student.community'))
             ->assertOk()->assertDontSee('I want to kill myself right now.');
         $this->actingAs($author)->get(route('student.community', ['view' => 'mine', 'status' => 'flagged']))
-            ->assertOk()->assertSee('Safety review')->assertSee('I want to kill myself right now.');
+            ->assertOk()->assertSee('Private safety check')->assertSee('I want to kill myself right now.');
     }
 
     public function test_flagged_photo_is_private_to_author_and_available_only_to_admin_review(): void

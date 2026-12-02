@@ -119,7 +119,7 @@
     margin-bottom:12px;
     padding:12px 14px;
     border-radius:12px;
-    font-size:9.5px;
+    font-size:14px;
     line-height:1.55;
 }
 
@@ -581,7 +581,7 @@
                             type="date"
                             name="preferred_date"
                             id="preferred_date"
-                            min="{{ now()->addDay()->format('Y-m-d') }}"
+                            min="{{ now()->timezone(config('appointments.timezone'))->addDay()->format('Y-m-d') }}"
                             value="{{ old('preferred_date') }}"
                         >
                         <small>Optional — the counselor confirms the final date.</small>

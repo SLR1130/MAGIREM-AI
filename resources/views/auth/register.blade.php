@@ -275,6 +275,109 @@
             transition: none;
         }
     }
+
+    /* ── Live password strength checker ── */
+    #pwd-strength-box {
+        margin-top: 8px;
+        padding: 10px 12px;
+        border: 1px solid rgba(16,63,50,.12);
+        border-radius: 10px;
+        background: #f8fbf9;
+        font-size: 10px;
+        line-height: 1.6;
+    }
+    #pwd-strength-box[hidden] { display: none !important; }
+    .pwd-rule {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        color: #71837a;
+        transition: color .15s ease;
+    }
+    .pwd-rule.ok  { color: #236b55; }
+    .pwd-rule.bad { color: #a8433d; }
+    .pwd-rule-icon { font-size: 12px; flex: 0 0 14px; text-align: center; }
+    .pwd-match-line {
+        margin-top: 6px;
+        padding-top: 6px;
+        border-top: 1px solid rgba(16,63,50,.09);
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 10px;
+        color: #71837a;
+        transition: color .15s ease;
+    }
+    .pwd-match-line.ok  { color: #236b55; }
+    .pwd-match-line.bad { color: #a8433d; }
+
+    /* ── Google SSO row (below header) ── */
+    .mreg-sso-row {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+        margin: 14px 0 18px;
+    }
+    .mreg-google-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        width: 100%;
+        padding: 11px 18px;
+        border: 1.5px solid rgba(16,63,50,.18);
+        border-radius: 11px;
+        background: #fff;
+        color: #103f32;
+        font-size: 13px;
+        font-weight: 700;
+        text-decoration: none;
+        transition: background .15s ease, border-color .15s ease, box-shadow .15s ease;
+        box-shadow: 0 2px 6px rgba(16,63,50,.06);
+    }
+    .mreg-google-btn:hover {
+        background: #f4f9f6;
+        border-color: rgba(35,107,85,.35);
+        box-shadow: 0 4px 12px rgba(16,63,50,.1);
+    }
+    .mreg-google-btn:focus-visible {
+        outline: 3px solid rgba(35,107,85,.28);
+        outline-offset: 2px;
+    }
+    .mreg-sso-or {
+        display: block;
+        text-align: center;
+        color: #71837a;
+        font-size: 10px;
+        letter-spacing: .04em;
+        position: relative;
+    }
+    .mreg-sso-or::before,
+    .mreg-sso-or::after {
+        content: '';
+        position: absolute;
+        top: 50%;
+        width: 36%;
+        height: 1px;
+        background: rgba(16,63,50,.12);
+    }
+    .mreg-sso-or::before { left: 0; }
+    .mreg-sso-or::after  { right: 0; }
+
+    /* "Already have an account?" / sign-in link in SSO row */
+    .mreg-sso-signin-link {
+        display: block;
+        text-align: center;
+        color: #71837a;
+        font-size: 11px;
+    }
+    .mreg-sso-signin-link a {
+        color: #236b55;
+        font-weight: 700;
+        text-decoration: none;
+    }
+    .mreg-sso-signin-link a:hover { text-decoration: underline; }
 </style>
 
 <main class="mreg">
@@ -299,18 +402,11 @@
         </aside>
         <section class="mreg-panel" aria-labelledby="mreg-title">
             <div class="mreg-form-panel">
+                {{-- Top-right: sign-in link only --}}
                 <div class="mreg-top">
-                    <a href="{{ route('auth.google') }}" style="display:inline-flex;align-items:center;gap:6px;margin-right:12px;color:#103f32;font-weight:700">
-                        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-                            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-                            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-                            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
-                            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
-                        </svg>
-                        <span>Sign in with Google</span>
-                    </a>
                     <a href="{{ route('login') }}">Already have an account? Sign in</a>
                 </div>
+
                 <header class="mreg-header">
                     <span class="mreg-kicker">Student registration</span>
                     <h1 id="mreg-title">Create your student account</h1>
@@ -335,7 +431,7 @@
                                     <li>Verify a separate personal Gmail for account updates.</li>
                                     <li>Wait for authorized reviewers to check your student eligibility.</li>
                                 </ol>
-                                <span>Staff and administrator accounts are provisioned internally by authorized administrators. An email domain, ID image, or OTP alone does not establish student eligibility.</span>
+                                <span>Registration remains closed until an institution-approved privacy notice, retention schedule, and an existing active administrator is explicitly authorized as a Guidance Office reviewer. Staff and administrator accounts are provisioned internally; an email domain, ID image, or OTP alone does not establish student eligibility.</span>
                             </div>
                             <a class="mreg-button mreg-button--secondary mreg-closed-signin" href="{{ route('login') }}">Already have an account? Sign in <span aria-hidden="true">&rarr;</span></a>
                         </div>
@@ -360,7 +456,16 @@
                             <div class="mreg-grid">
                                 <div class="mreg-field"><label for="name">Full name <span class="mreg-required">*</span></label><input id="name" name="name" value="{{ old('name', session('google_oauth.name')) }}" autocomplete="name" maxlength="255" required @error('name') aria-invalid="true" @enderror>@error('name')<p class="mreg-error">{{ $message }}</p>@enderror</div>
                                 <div class="mreg-field"><label for="institutional_email">MinSU institutional email <span class="mreg-required">*</span></label><input id="institutional_email" name="institutional_email" type="email" value="{{ old('institutional_email') }}" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="255" placeholder="name@minsu.edu.ph" required @error('institutional_email') aria-invalid="true" @enderror><p class="mreg-help">This is your login email. The @minsu.edu.ph domain is required but does not by itself verify identity.</p>@error('institutional_email')<p class="mreg-error">{{ $message }}</p>@enderror</div>
-                                <div class="mreg-field"><label for="password">Password <span class="mreg-required">*</span></label><div class="mreg-password-wrap"><input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required @error('password') aria-invalid="true" @enderror><button class="mreg-password-toggle" type="button" data-password-toggle data-target="password" aria-controls="password" aria-label="Show password" aria-pressed="false"><svg class="mreg-password-icon mreg-password-icon--eye" aria-hidden="true" fill="none" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.5" stroke="currentColor" stroke-width="1.8"/></svg><svg class="mreg-password-icon mreg-password-icon--off" aria-hidden="true" fill="none" viewBox="0 0 24 24"><path d="m3 3 18 18M10.6 6.2A10.2 10.2 0 0 1 12 6c6 0 9.5 6 9.5 6a17.7 17.7 0 0 1-3.1 3.8M6.1 6.9C3.9 8.4 2.5 12 2.5 12s3.5 6 9.5 6a9.7 9.7 0 0 0 3-.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M9.7 9.7a3.2 3.2 0 0 0 4.6 4.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div><p class="mreg-help">At least 12 characters, including uppercase, lowercase, a number, and a symbol.</p>@error('password')<p class="mreg-error">{{ $message }}</p>@enderror</div>
+                                <div class="mreg-field"><label for="password">Password <span class="mreg-required">*</span></label><div class="mreg-password-wrap"><input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required @error('password') aria-invalid="true" @enderror><button class="mreg-password-toggle" type="button" data-password-toggle data-target="password" aria-controls="password" aria-label="Show password" aria-pressed="false"><svg class="mreg-password-icon mreg-password-icon--eye" aria-hidden="true" fill="none" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.5" stroke="currentColor" stroke-width="1.8"/></svg><svg class="mreg-password-icon mreg-password-icon--off" aria-hidden="true" fill="none" viewBox="0 0 24 24"><path d="m3 3 18 18M10.6 6.2A10.2 10.2 0 0 1 12 6c6 0 9.5 6 9.5 6a17.7 17.7 0 0 1-3.1 3.8M6.1 6.9C3.9 8.4 2.5 12 2.5 12s3.5 6 9.5 6a9.7 9.7 0 0 0 3-.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M9.7 9.7a3.2 3.2 0 0 0 4.6 4.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div><p class="mreg-help">At least 12 characters, including uppercase, lowercase, a number, and a symbol.</p>
+                                    <div id="pwd-strength-box" hidden aria-live="polite" role="status">
+                                        <div class="pwd-rule" id="pwd-rule-len">  <span class="pwd-rule-icon">○</span> At least 12 characters</div>
+                                        <div class="pwd-rule" id="pwd-rule-upper"><span class="pwd-rule-icon">○</span> Uppercase letter (A–Z)</div>
+                                        <div class="pwd-rule" id="pwd-rule-lower"><span class="pwd-rule-icon">○</span> Lowercase letter (a–z)</div>
+                                        <div class="pwd-rule" id="pwd-rule-num">  <span class="pwd-rule-icon">○</span> Number (0–9)</div>
+                                        <div class="pwd-rule" id="pwd-rule-sym">  <span class="pwd-rule-icon">○</span> Symbol (e.g. !@#\$%)</div>
+                                        <div class="pwd-match-line" id="pwd-match"><span class="pwd-rule-icon">○</span> Passwords match</div>
+                                    </div>
+                                    @error('password')<p class="mreg-error">{{ $message }}</p>@enderror</div>
                                 <div class="mreg-field"><label for="password_confirmation">Confirm password <span class="mreg-required">*</span></label><div class="mreg-password-wrap"><input id="password_confirmation" name="password_confirmation" type="password" autocomplete="new-password" minlength="12" maxlength="128" required><button class="mreg-password-toggle" type="button" data-password-toggle data-target="password_confirmation" aria-controls="password_confirmation" aria-label="Show confirm password" aria-pressed="false"><svg class="mreg-password-icon mreg-password-icon--eye" aria-hidden="true" fill="none" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.5" stroke="currentColor" stroke-width="1.8"/></svg><svg class="mreg-password-icon mreg-password-icon--off" aria-hidden="true" fill="none" viewBox="0 0 24 24"><path d="m3 3 18 18M10.6 6.2A10.2 10.2 0 0 1 12 6c6 0 9.5 6 9.5 6a17.7 17.7 0 0 1-3.1 3.8M6.1 6.9C3.9 8.4 2.5 12 2.5 12s3.5 6 9.5 6a9.7 9.7 0 0 0 3-.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M9.7 9.7a3.2 3.2 0 0 0 4.6 4.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div></div>
                             </div>
                         </section>
@@ -437,6 +542,23 @@
                         </div>
                     </form>
                 @endif
+
+                {{-- Google sign-in — below the form as an alternative --}}
+                @if($registrationEnabled)
+                <div class="mreg-sso-row">
+                    <span class="mreg-sso-or" aria-hidden="true">Already have an account?</span>
+                    <a href="{{ route('auth.google') }}" class="mreg-google-btn">
+                        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+                            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
+                            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
+                        </svg>
+                        Sign in with Google
+                    </a>
+                    <p class="mreg-sso-signin-link">Or sign in with <a href="{{ route('login') }}">your MinSU email and password</a></p>
+                </div>
+                @endif
             </div>
             <footer>Already applied? <a href="{{ route('login') }}">Sign in with your MinSU institutional email and password</a> or <a href="{{ route('auth.google') }}">sign in with Google</a> to check your status.</footer>
             </div>
@@ -469,6 +591,68 @@ document.addEventListener('DOMContentLoaded', function () {
             target.focus({ preventScroll: true });
         });
     });
+
+    /* ── Live password strength & match validation ── */
+    (function () {
+        const pwdInput  = document.getElementById('password');
+        const confInput = document.getElementById('password_confirmation');
+        const box       = document.getElementById('pwd-strength-box');
+        const ruleLen   = document.getElementById('pwd-rule-len');
+        const ruleUpper = document.getElementById('pwd-rule-upper');
+        const ruleLower = document.getElementById('pwd-rule-lower');
+        const ruleNum   = document.getElementById('pwd-rule-num');
+        const ruleSym   = document.getElementById('pwd-rule-sym');
+        const matchLine = document.getElementById('pwd-match');
+
+        function setRule(el, pass) {
+            el.classList.toggle('ok',  pass);
+            el.classList.toggle('bad', !pass && pwdInput.value.length > 0);
+            el.querySelector('.pwd-rule-icon').textContent = pass ? '✓' : (pwdInput.value.length > 0 ? '✗' : '○');
+        }
+
+        function checkStrength() {
+            const pwd  = pwdInput.value;
+            const conf = confInput.value;
+            const hasLen   = pwd.length >= 12;
+            const hasUpper = /[A-Z]/.test(pwd);
+            const hasLower = /[a-z]/.test(pwd);
+            const hasNum   = /[0-9]/.test(pwd);
+            const hasSym   = /[^A-Za-z0-9]/.test(pwd);
+            const matches  = pwd.length > 0 && conf.length > 0 && pwd === conf;
+            const allOk    = hasLen && hasUpper && hasLower && hasNum && hasSym && matches;
+
+            // Show box as soon as user starts typing
+            box.hidden = pwd.length === 0 && conf.length === 0;
+
+            setRule(ruleLen,   hasLen);
+            setRule(ruleUpper, hasUpper);
+            setRule(ruleLower, hasLower);
+            setRule(ruleNum,   hasNum);
+            setRule(ruleSym,   hasSym);
+
+            // Match line
+            if (pwd.length === 0 && conf.length === 0) {
+                matchLine.classList.remove('ok','bad');
+                matchLine.querySelector('.pwd-rule-icon').textContent = '○';
+            } else if (matches) {
+                matchLine.classList.add('ok'); matchLine.classList.remove('bad');
+                matchLine.querySelector('.pwd-rule-icon').textContent = '✓';
+            } else {
+                matchLine.classList.add('bad'); matchLine.classList.remove('ok');
+                matchLine.querySelector('.pwd-rule-icon').textContent = conf.length > 0 ? '✗' : '○';
+            }
+
+            // Block native HTML5 validation until all criteria are met
+            pwdInput.setCustomValidity(allOk ? '' : 'Password does not meet all requirements.');
+            confInput.setCustomValidity(matches ? '' : 'Passwords do not match.');
+        }
+
+        pwdInput.addEventListener('input',  checkStrength);
+        confInput.addEventListener('input', checkStrength);
+
+        // Run once on load in case of server-side error re-population
+        if (pwdInput.value.length > 0 || confInput.value.length > 0) checkStrength();
+    })();
 
     const fileInput = document.getElementById('id_photo');
     const preview = document.getElementById('photo-preview');

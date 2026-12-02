@@ -32,6 +32,20 @@ class EmotionTaxonomyTest extends TestCase
         $this->assertSame('sadness_disconnection', $taxonomy->map('grief')['category_key']);
     }
 
+    public function test_registry_metadata_covers_every_emotion_without_claiming_direct_prediction(): void
+    {
+        $taxonomy = app(EmotionTaxonomy::class);
+
+        foreach ($taxonomy->emotions() as $emotion) {
+            $this->assertNotEmpty($emotion['display_name'] ?? null);
+            $this->assertNotEmpty($emotion['definition'] ?? null);
+            $this->assertNotEmpty($emotion['sources'] ?? []);
+            $this->assertMatchesRegularExpression('/^#[0-9A-Fa-f]{6}$/', (string) ($emotion['chart_color'] ?? ''));
+            $this->assertNotEmpty($emotion['supported_languages'] ?? []);
+            $this->assertContains($emotion['classification_status'] ?? null, ['direct', 'mapped', 'derived']);
+        }
+    }
+
     public function test_unsupported_or_clinical_sounding_labels_remain_unclassified(): void
     {
         $taxonomy = app(EmotionTaxonomy::class);

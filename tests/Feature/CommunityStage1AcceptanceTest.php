@@ -42,8 +42,7 @@ class CommunityStage1AcceptanceTest extends TestCase
         $this->assertTrue($b->community_verified_at !== null);
         $this->assertTrue($c->community_verified_at !== null);
 
-        // A submits through the same route used by the Blade composer. Moderation
-        // is explicit before the other students can see the post.
+        // A's post is visible to the other students as soon as it is shared.
         $this->actingAs($a)->post(route('student.community.post'), [
             'title' => 'Synthetic campus study check-in',
             'message' => 'A synthetic post for the multi-student acceptance flow.',
@@ -52,8 +51,7 @@ class CommunityStage1AcceptanceTest extends TestCase
             'is_anonymous' => 1,
         ])->assertRedirect();
         $post = CommunityMessage::where('user_id', $a->id)->latest('id')->firstOrFail();
-        $this->actingAs($admin)->post(route('admin.community-moderation.approve', $post->id))->assertRedirect();
-        $post->refresh();
+        $this->assertTrue($post->is_approved);
 
         // B sees the approved post, comments, and C replies to B.
         $this->actingAs($b)->get(route('student.community'))
@@ -91,8 +89,7 @@ class CommunityStage1AcceptanceTest extends TestCase
             'type' => 'community_reaction',
         ]);
 
-        // A can edit; B cannot. Editing returns a post to moderation and the
-        // moderator can publish the edited version without replacing its record.
+        // A can edit; B cannot. Safe edits remain live without admin approval.
         $this->actingAs($b)->put(route('student.community.update', $post->id), [
             'message' => 'Unauthorized synthetic edit',
             'category' => 'academic',
@@ -105,10 +102,9 @@ class CommunityStage1AcceptanceTest extends TestCase
         ])->assertRedirect();
         $this->assertDatabaseHas('community_messages', [
             'id' => $post->id,
-            'moderation_status' => 'pending',
-            'is_approved' => 0,
+            'moderation_status' => 'approved',
+            'is_approved' => 1,
         ]);
-        $this->actingAs($admin)->post(route('admin.community-moderation.approve', $post->id))->assertRedirect();
 
         // C reports; only the administrator can review the confidential report.
         $this->actingAs($c)->post(route('student.community.report'), [

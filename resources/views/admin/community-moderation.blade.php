@@ -49,10 +49,10 @@
                 </svg>
             </div>
             <div class="stat-content">
-                <p class="stat-label">Pending Review</p>
+                <p class="stat-label">Private safety checks</p>
                 <div class="stat-value">{{ $stats['pending_moderation'] }}</div>
                 <div class="stat-trend stat-trend-neutral">
-                    <span>Awaiting approval</span>
+                    <span>Routine posts publish right away</span>
                 </div>
             </div>
         </div>
@@ -64,7 +64,7 @@
                 </svg>
             </div>
             <div class="stat-content">
-                <p class="stat-label">Approved Posts</p>
+                <p class="stat-label">Live posts</p>
                 <div class="stat-value">{{ $stats['total_messages'] }}</div>
                 <div class="stat-trend stat-trend-up">
                     <span>Published</span>
@@ -89,16 +89,16 @@
     </div>
 </div>
 
-<!-- Pending Posts Section -->
+<!-- Private safety checks; regular posts are never queued for approval. -->
 <div class="section-container">
     <div class="section-header">
         <h2 class="section-title">
             <svg class="section-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m7-4a9 9 0 11-18 0 9 9 0 0118 0z"></path>
             </svg>
-            Pending Posts for Review
+            Private safety checks
         </h2>
-        <span class="section-subtitle">{{ $pendingMessages->total() }} posts awaiting approval</span>
+        <span class="section-subtitle">{{ $pendingMessages->total() }} urgent safety signals. Regular posts are published immediately.</span>
     </div>
 
     @if($pendingMessages->count() > 0)
@@ -127,9 +127,6 @@
                     @if($post->moderation_status === 'flagged')
                         <div class="moderation-hold-badge">Safety review hold</div>
                     @endif
-                    @if($post->post_format === 'visual')
-                        <div class="moderation-hold-badge" style="background:#eef4ff;color:#47678c;">Visual post — server-rendered preview</div>
-                    @endif
                     @if($post->visual_media_path || $post->image_path)
                         <img class="moderation-media" src="{{ route('admin.community-moderation.image', $post->id) }}" alt="Private photo attached to this post" loading="lazy">
                     @endif
@@ -137,26 +134,12 @@
                         <p>{{ $post->post_format === 'visual' ? ($post->visual_text ?: $post->message) : $post->message }}</p>
                     </div>
 
-                    <div class="post-actions">
-                        <!-- Approve Button -->
-                        <form action="{{ route('admin.community-moderation.approve', $post->id) }}" method="POST" style="display: inline;">
-                            @csrf
-                            <button type="submit" class="action-button approve-button">
-                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
-                                </svg>
-                                Approve
-                            </button>
-                        </form>
-
-                        <!-- Reject Button (opens modal) -->
-                        <button type="button" class="action-button reject-button" onclick="openRejectModal({{ $post->id }})">
-                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
-                            </svg>
-                            Reject
-                        </button>
-                    </div>
+                    <form action="{{ route('admin.community-moderation.hide', $post->id) }}" method="POST" class="post-actions" data-confirm="Remove this post from Community Circle? Its moderation record is retained." data-confirm-title="Remove post" data-confirm-btn="Remove post" data-confirm-danger="true">
+                        @csrf
+                        <label for="safety-remove-reason-{{ $post->id }}">Reason for removal</label>
+                        <input id="safety-remove-reason-{{ $post->id }}" name="reason" type="text" maxlength="500" required placeholder="Brief reason">
+                        <button type="submit" class="action-button reject-button">Remove post</button>
+                    </form>
                 </div>
             @endforeach
         </div>
@@ -170,16 +153,16 @@
             <svg class="empty-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
             </svg>
-            <h3 class="empty-title">No Pending Posts</h3>
-            <p class="empty-description">All community posts have been reviewed!</p>
+            <h3 class="empty-title">No private safety checks</h3>
+            <p class="empty-description">Routine posts do not wait for admin approval.</p>
         </div>
     @endif
 </div>
 
 <div class="section-container">
     <div class="section-header">
-        <h2 class="section-title">Published posts and pinning</h2>
-        <span class="section-subtitle">Pin information or remove a post from the feed. Actions are recorded; content is retained.</span>
+        <h2 class="section-title">Live posts</h2>
+        <span class="section-subtitle">Remove inappropriate content from the student feed. The action is recorded for accountability.</span>
     </div>
     @forelse($publishedMessages as $post)
         <div class="post-card" style="margin-bottom:12px">
@@ -194,21 +177,15 @@
             </div>
             @if($post->title)<h3>{{ $post->title }}</h3>@endif
             <p>{{ \Illuminate\Support\Str::limit($post->post_format === 'visual' ? ($post->visual_text ?: $post->message) : $post->message, 600) }}</p>
-            <form action="{{ route('admin.community-moderation.pin', $post->id) }}" method="POST">
+            <form action="{{ route('admin.community-moderation.hide', $post->id) }}" method="POST" style="margin-top:12px" data-confirm="Remove this post from Community Circle? Its moderation record is retained." data-confirm-title="Remove post" data-confirm-btn="Remove post" data-confirm-danger="true">
                 @csrf
-                <input type="hidden" name="pinned" value="{{ $post->is_pinned ? 0 : 1 }}">
-                <button type="submit" class="action-button {{ $post->is_pinned ? 'reject-button' : 'approve-button' }}">{{ $post->is_pinned ? 'Unpin' : 'Pin to top' }}</button>
-                @if($post->is_pinned)<span class="badge badge-pinned">Currently pinned</span>@endif
-            </form>
-            <form action="{{ route('admin.community-moderation.hide', $post->id) }}" method="POST" style="margin-top:12px" data-confirm="Remove this post from the community feed? Its content and media will be retained for review." data-confirm-title="Remove Post" data-confirm-btn="Remove from Feed" data-confirm-danger="true">
-                @csrf
-                <label for="hide-reason-{{ $post->id }}">Reason for removal from the feed</label>
-                <input id="hide-reason-{{ $post->id }}" name="reason" type="text" maxlength="500" required style="display:block;width:100%;max-width:600px;padding:10px;margin:6px 0" placeholder="Brief moderation reason">
-                <button type="submit" class="action-button reject-button">Remove from feed</button>
+                <label for="hide-reason-{{ $post->id }}">Reason for removal</label>
+                <input id="hide-reason-{{ $post->id }}" name="reason" type="text" maxlength="500" required style="display:block;width:100%;max-width:600px;padding:10px;margin:6px 0" placeholder="Brief reason">
+                <button type="submit" class="action-button reject-button">Remove post</button>
             </form>
         </div>
     @empty
-        <p class="empty-description">There are no published posts to pin yet.</p>
+        <p class="empty-description">There are no live posts in this section.</p>
     @endforelse
     @if($publishedMessages->hasPages())<div class="pagination-container">{{ $publishedMessages->links() }}</div>@endif
 </div>
@@ -252,41 +229,6 @@
     @if($moderationAudits->hasPages())<div class="pagination-container">{{ $moderationAudits->links() }}</div>@endif
 </div>
 
-</div>
-
-<!-- Reject Modal -->
-<div id="rejectModal" class="modal">
-    <div class="modal-content">
-        <div class="modal-header">
-            <h2>Reject Post</h2>
-            <button type="button" class="modal-close" onclick="closeRejectModal()">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
-                </svg>
-            </button>
-        </div>
-
-        <form id="rejectForm" method="POST">
-            @csrf
-            <div class="form-group">
-                <label for="reason" class="form-label">Rejection Reason</label>
-                <textarea 
-                    id="reason" 
-                    name="reason" 
-                    class="form-textarea" 
-                    placeholder="Explain why this post is being rejected..."
-                    required
-                    maxlength="500"
-                ></textarea>
-                <span class="char-count"><span id="charCount">0</span>/500</span>
-            </div>
-
-            <div class="modal-actions">
-                <button type="button" class="btn btn-secondary" onclick="closeRejectModal()">Cancel</button>
-                <button type="submit" class="btn btn-danger">Reject Post</button>
-            </div>
-        </form>
-    </div>
 </div>
 
 <style>
@@ -372,33 +314,5 @@
 .btn-danger:hover{background:#dc2626}
 @media (max-width:768px){.moderation-content{padding:1rem}.moderation-header{flex-direction:column;align-items:flex-start;gap:1rem}.welcome-heading{font-size:1.5rem}.post-header{flex-direction:column}.post-actions{flex-direction:column}.action-button{width:100%;justify-content:center}}
 </style>
-
-<script>
-function openRejectModal(postId) {
-    const modal = document.getElementById('rejectModal');
-    const form = document.getElementById('rejectForm');
-    form.action = `/admin/community-moderation/${postId}/reject`;
-    form.reset();
-    document.getElementById('charCount').textContent = '0';
-    modal.classList.add('active');
-}
-
-function closeRejectModal() {
-    const modal = document.getElementById('rejectModal');
-    modal.classList.remove('active');
-}
-
-// Character counter
-document.getElementById('reason')?.addEventListener('input', function() {
-    document.getElementById('charCount').textContent = this.value.length;
-});
-
-// Close modal when clicking outside
-document.getElementById('rejectModal')?.addEventListener('click', function(e) {
-    if (e.target === this) {
-        closeRejectModal();
-    }
-});
-</script>
 
 @endsection

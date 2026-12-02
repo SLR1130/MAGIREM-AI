@@ -20,6 +20,7 @@ import torch
 from pathlib import Path
 from transformers import AutoTokenizer, AutoModelForSequenceClassification
 import time
+from threading import Lock
 
 class TrainedEmotionClassifier:
     """Load and run the validated multilingual emotion classifier"""
@@ -45,6 +46,9 @@ class TrainedEmotionClassifier:
             
             # Force CPU for faster startup (checkpoint is small enough)
             self.device = "cpu"  # FORCE CPU for reliability during startup
+            configured_threads = os.getenv('MAGIREM_TORCH_NUM_THREADS', '').strip()
+            if configured_threads:
+                torch.set_num_threads(max(1, min(128, int(configured_threads))))
             print(f"[TRAINED_MODEL] Device: {self.device}")
             
             # Resolve checkpoint path - TRY DEPLOYABLE FIRST (more reliable)
@@ -52,7 +56,10 @@ class TrainedEmotionClassifier:
             
             # Try deployable version first (fully prepared)
             deployable_path = module_dir / "emotion_model_multilingual_deployable"
-            if deployable_path.exists():
+            configured_path = os.getenv('MAGIREM_PRIMARY_MODEL_PATH', '').strip()
+            if configured_path:
+                model_path = Path(configured_path).expanduser().resolve(strict=True)
+            elif deployable_path.exists():
                 model_path = deployable_path
                 print(f"[TRAINED_MODEL] Using deployable version: {model_path}")
             else:
@@ -216,12 +223,15 @@ class TrainedEmotionClassifier:
 
 # Global instance - load once at startup
 _classifier_instance = None
+_classifier_lock = Lock()
 
 def get_classifier():
     """Get or initialize the global classifier instance"""
     global _classifier_instance
     if _classifier_instance is None:
-        _classifier_instance = TrainedEmotionClassifier()
+        with _classifier_lock:
+            if _classifier_instance is None:
+                _classifier_instance = TrainedEmotionClassifier()
     return _classifier_instance
 
 def classify_emotion(text):

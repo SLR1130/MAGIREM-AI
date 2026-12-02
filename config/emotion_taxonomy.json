@@ -1,6 +1,69 @@
 {
   "version": "1.0.0",
   "alias_revision": "2026-10-25-secondary-evidence-v1",
+  "goemotions": {
+    "version": "goemotions-1.0.0",
+    "model": "SamLowe/roberta-base-go_emotions",
+    "onnx_model": "SamLowe/roberta-base-go_emotions-onnx",
+    "revision": "d75048347613a25d77de8cf6412eaae9fa7b26be",
+    "onnx_revision": "90ee0c1c4796d370e68968687b8ba51fc11224f4",
+    "license": "mit",
+    "labels": [
+      "admiration", "amusement", "anger", "annoyance", "approval", "caring",
+      "confusion", "curiosity", "desire", "disappointment", "disapproval", "disgust",
+      "embarrassment", "excitement", "fear", "gratitude", "grief", "joy", "love",
+      "nervousness", "optimism", "pride", "realization", "relief", "remorse", "sadness",
+      "surprise", "neutral"
+    ],
+    "sentiment_groups": {
+      "positive": {
+        "display_name": "Positive",
+        "labels": ["admiration", "amusement", "approval", "caring", "desire", "excitement", "gratitude", "joy", "love", "optimism", "pride", "relief"]
+      },
+      "negative": {
+        "display_name": "Negative",
+        "labels": ["anger", "annoyance", "disappointment", "disapproval", "disgust", "embarrassment", "fear", "grief", "nervousness", "remorse", "sadness"]
+      },
+      "ambiguous": {
+        "display_name": "Ambiguous",
+        "labels": ["confusion", "curiosity", "realization", "surprise"]
+      },
+      "neutral": {
+        "display_name": "Neutral",
+        "labels": ["neutral"]
+      }
+    },
+    "canonical_map": {
+      "admiration": null,
+      "amusement": "happiness_joy",
+      "anger": "anger",
+      "annoyance": "frustration",
+      "approval": null,
+      "caring": "compassion_empathy",
+      "confusion": "confusion",
+      "curiosity": "curiosity",
+      "desire": null,
+      "disappointment": "disappointment",
+      "disapproval": null,
+      "disgust": "disgust",
+      "embarrassment": "shame",
+      "excitement": "excitement",
+      "fear": "fear",
+      "gratitude": "gratitude",
+      "grief": "grief",
+      "joy": "happiness_joy",
+      "love": "love_affection",
+      "nervousness": null,
+      "optimism": "hope_optimism",
+      "pride": "pride",
+      "realization": null,
+      "relief": "relief",
+      "remorse": "guilt",
+      "sadness": "sadness",
+      "surprise": "surprise",
+      "neutral": "neutral"
+    }
+  },
   "categories": [
     {"key": "positive_wellbeing", "label": "Positive & Well-being", "order": 1},
     {"key": "sadness_disconnection", "label": "Sadness & Disconnection", "order": 2},
@@ -54,5 +117,42 @@
     {"key": "surprise", "label": "Surprise", "category_key": "context_dependent", "aliases": ["surprise", "surprised"]},
     {"key": "compassion_empathy", "label": "Compassion / Empathy", "category_key": "context_dependent", "aliases": ["compassion", "empathetic", "empathy", "compassion/empathy"]},
     {"key": "anticipation", "label": "Anticipation", "category_key": "context_dependent", "aliases": ["anticipation", "anticipating"]}
-  ]
+  ],
+  "registry": {
+    "happiness_joy": {"display_name":"Happiness / Joy","definition":"A positive, uplifted, or pleased emotional signal.","sources":["six_class_model","goemotions"],"canonical_mapping":"happiness_joy","chart_color":"#237A5A","supported_languages":["english","filipino","taglish"],"language_limitations":"The six-class model can route multilingual text; GoEmotions is English-trained and remains an auxiliary cue.","classification_status":"direct"},
+    "excitement": {"display_name":"Excitement","definition":"Energetic anticipation or eagerness about an event or possibility.","sources":["goemotions","semantic_layer"],"canonical_mapping":"excitement","chart_color":"#2A9D8F","supported_languages":["english"],"language_limitations":"Direct GoEmotions evidence is English-only; other languages are experimental.","classification_status":"mapped"},
+    "calmness": {"display_name":"Calmness","definition":"A settled or low-arousal emotional signal.","sources":["semantic_layer","heuristic"],"canonical_mapping":"calmness","chart_color":"#4F8D78","supported_languages":["english","filipino","taglish"],"language_limitations":"Derived from semantic and lexical signals; not a direct trained-model class.","classification_status":"derived"},
+    "contentment": {"display_name":"Contentment","definition":"A sense of enoughness, ease, or quiet satisfaction.","sources":["semantic_layer","heuristic"],"canonical_mapping":"contentment","chart_color":"#5C9B86","supported_languages":["english","filipino","taglish"],"language_limitations":"Derived label; no direct six-class or GoEmotions contentment head is used.","classification_status":"derived"},
+    "hope_optimism": {"display_name":"Hope / Optimism","definition":"A forward-looking signal that a desired outcome may be possible.","sources":["goemotions","semantic_layer"],"canonical_mapping":"hope_optimism","chart_color":"#2E8B57","supported_languages":["english"],"language_limitations":"English GoEmotions evidence is auxiliary; multilingual routing remains primary.","classification_status":"mapped"},
+    "pride": {"display_name":"Pride","definition":"A positive signal associated with accomplishment or self-respect.","sources":["goemotions","semantic_layer"],"canonical_mapping":"pride","chart_color":"#7B6DAF","supported_languages":["english"],"language_limitations":"Direct GoEmotions evidence is English-only.","classification_status":"mapped"},
+    "curiosity": {"display_name":"Curiosity","definition":"Interest in learning, exploring, or understanding something.","sources":["goemotions","semantic_layer"],"canonical_mapping":"curiosity","chart_color":"#4B7E8F","supported_languages":["english"],"language_limitations":"Direct GoEmotions evidence is English-only.","classification_status":"mapped"},
+    "gratitude": {"display_name":"Gratitude","definition":"An appreciative or thankful emotional signal.","sources":["goemotions","semantic_layer"],"canonical_mapping":"gratitude","chart_color":"#8A6A2B","supported_languages":["english"],"language_limitations":"Direct GoEmotions evidence is English-only.","classification_status":"mapped"},
+    "love_affection": {"display_name":"Love / Affection","definition":"Warm attachment, care, or affectionate regard.","sources":["goemotions","semantic_layer"],"canonical_mapping":"love_affection","chart_color":"#B45B68","supported_languages":["english"],"language_limitations":"Direct GoEmotions evidence is English-only and is not a relationship assessment.","classification_status":"mapped"},
+    "relief": {"display_name":"Relief","definition":"A reduction in worry or tension after difficulty or uncertainty.","sources":["goemotions","semantic_layer"],"canonical_mapping":"relief","chart_color":"#6A9D83","supported_languages":["english"],"language_limitations":"Direct GoEmotions evidence is English-only.","classification_status":"mapped"},
+    "confidence": {"display_name":"Confidence","definition":"A signal of self-assurance or perceived ability to act.","sources":["semantic_layer","heuristic"],"canonical_mapping":"confidence","chart_color":"#3D7C9E","supported_languages":["english","filipino","taglish"],"language_limitations":"Derived label; it is not a validated measure of self-esteem or ability.","classification_status":"derived"},
+    "sadness": {"display_name":"Sadness","definition":"A low-valence signal involving sorrow, heaviness, or loss.","sources":["six_class_model","goemotions"],"canonical_mapping":"sadness","chart_color":"#6C7FA3","supported_languages":["english","filipino","taglish"],"language_limitations":"The six-class model remains primary; GoEmotions is English-trained.","classification_status":"direct"},
+    "grief": {"display_name":"Grief","definition":"A signal associated with loss, mourning, or profound absence.","sources":["six_class_model","goemotions","semantic_layer"],"canonical_mapping":"grief","chart_color":"#5E718F","supported_languages":["english","filipino","taglish"],"language_limitations":"The label is an emotional signal, not a bereavement determination or clinical assessment.","classification_status":"direct"},
+    "disappointment": {"display_name":"Disappointment","definition":"A negative signal when an expected or hoped-for outcome does not occur.","sources":["goemotions","semantic_layer"],"canonical_mapping":"disappointment","chart_color":"#7188A8","supported_languages":["english"],"language_limitations":"Direct GoEmotions evidence is English-only.","classification_status":"mapped"},
+    "loneliness": {"display_name":"Loneliness","definition":"A signal of social disconnection or wanting meaningful company.","sources":["semantic_layer","heuristic"],"canonical_mapping":"loneliness","chart_color":"#8B7A68","supported_languages":["english","filipino","taglish"],"language_limitations":"Derived from language cues; it does not measure social isolation or diagnose depression.","classification_status":"derived"},
+    "homesickness": {"display_name":"Homesickness","definition":"A signal of missing home, family, or a familiar place.","sources":["semantic_layer","heuristic"],"canonical_mapping":"homesickness","chart_color":"#7B8FA0","supported_languages":["english","filipino","taglish"],"language_limitations":"Derived lexical category; language coverage depends on explicit wording.","classification_status":"derived"},
+    "hopelessness": {"display_name":"Hopelessness","definition":"A signal that a positive future outcome feels unavailable or unlikely.","sources":["semantic_layer","heuristic"],"canonical_mapping":"hopelessness","chart_color":"#66738C","supported_languages":["english","filipino","taglish"],"language_limitations":"A non-clinical signal only; safety and referral logic is independent and authoritative.","classification_status":"derived"},
+    "rejection_emotional_hurt": {"display_name":"Rejection / Emotional Hurt","definition":"A signal of feeling dismissed, excluded, or emotionally wounded by another person or group.","sources":["semantic_layer","heuristic"],"canonical_mapping":"rejection_emotional_hurt","chart_color":"#8E6F86","supported_languages":["english","filipino","taglish"],"language_limitations":"Derived category that requires contextual wording; it is not a claim about another person’s intent.","classification_status":"derived"},
+    "anxiety": {"display_name":"Anxiety","definition":"A worried, apprehensive, or uncertainty-focused emotional signal.","sources":["six_class_model","semantic_layer"],"canonical_mapping":"anxiety","chart_color":"#C4873B","supported_languages":["english","filipino","taglish"],"language_limitations":"A non-clinical emotional indicator; it must not be presented as an anxiety disorder diagnosis.","classification_status":"direct"},
+    "fear": {"display_name":"Fear","definition":"A signal of perceived threat, danger, or alarm.","sources":["goemotions","semantic_layer"],"canonical_mapping":"fear","chart_color":"#9B7A55","supported_languages":["english"],"language_limitations":"Direct GoEmotions evidence is English-only; safety routing is independent.","classification_status":"mapped"},
+    "stress": {"display_name":"Stress","definition":"A signal of pressure, demand, or difficulty coping with load.","sources":["semantic_layer","heuristic"],"canonical_mapping":"stress","chart_color":"#AE6A47","supported_languages":["english","filipino","taglish"],"language_limitations":"Derived label; it is not a physiological or clinical stress measurement.","classification_status":"derived"},
+    "overwhelm": {"display_name":"Overwhelm","definition":"A signal that demands feel greater than available capacity in the moment.","sources":["semantic_layer","heuristic"],"canonical_mapping":"overwhelm","chart_color":"#8B6C9E","supported_languages":["english","filipino","taglish"],"language_limitations":"Derived label; it is not a severity score or diagnosis.","classification_status":"derived"},
+    "anger": {"display_name":"Anger","definition":"A high-arousal signal of perceived wrongdoing, obstruction, or offense.","sources":["six_class_model","goemotions"],"canonical_mapping":"anger","chart_color":"#B95E57","supported_languages":["english","filipino","taglish"],"language_limitations":"The six-class model remains primary; GoEmotions is English-trained.","classification_status":"direct"},
+    "frustration": {"display_name":"Frustration","definition":"A signal of blocked goals, repeated difficulty, or irritation.","sources":["goemotions","semantic_layer"],"canonical_mapping":"frustration","chart_color":"#A8624B","supported_languages":["english"],"language_limitations":"Direct GoEmotions evidence is English-only.","classification_status":"mapped"},
+    "jealousy_envy": {"display_name":"Jealousy / Envy","definition":"A signal of comparison-based distress about another person’s position or possession.","sources":["semantic_layer","heuristic"],"canonical_mapping":"jealousy_envy","chart_color":"#936E54","supported_languages":["english","filipino","taglish"],"language_limitations":"Derived label; it is not a judgment of character or intent.","classification_status":"derived"},
+    "disgust": {"display_name":"Disgust","definition":"A strong aversive reaction signal toward something perceived as unpleasant or unacceptable.","sources":["goemotions","semantic_layer"],"canonical_mapping":"disgust","chart_color":"#B36C5A","supported_languages":["english"],"language_limitations":"Direct GoEmotions evidence is English-only.","classification_status":"mapped"},
+    "shame": {"display_name":"Shame","definition":"A self-conscious signal involving exposure, embarrassment, or perceived personal fault.","sources":["goemotions","semantic_layer"],"canonical_mapping":"shame","chart_color":"#8A6F86","supported_languages":["english"],"language_limitations":"Direct GoEmotions evidence is English-only; it is not a character judgment.","classification_status":"mapped"},
+    "guilt": {"display_name":"Guilt","definition":"A signal of responsibility or remorse about a perceived harmful action.","sources":["goemotions","semantic_layer"],"canonical_mapping":"guilt","chart_color":"#806B8D","supported_languages":["english"],"language_limitations":"Direct GoEmotions evidence is English-only and does not establish actual responsibility.","classification_status":"mapped"},
+    "insecurity_self_doubt": {"display_name":"Insecurity / Self-Doubt","definition":"A signal of uncertainty about one’s adequacy, choices, or standing.","sources":["semantic_layer","heuristic"],"canonical_mapping":"insecurity_self_doubt","chart_color":"#71849C","supported_languages":["english","filipino","taglish"],"language_limitations":"Derived label; it is not a personality or self-esteem diagnosis.","classification_status":"derived"},
+    "boredom": {"display_name":"Boredom","definition":"A low-engagement signal of insufficient interest or stimulation.","sources":["semantic_layer","heuristic"],"canonical_mapping":"boredom","chart_color":"#75868A","supported_languages":["english","filipino","taglish"],"language_limitations":"Derived label; it depends on explicit language and context.","classification_status":"derived"},
+    "confusion": {"display_name":"Confusion","definition":"A signal of uncertainty about meaning, options, or how to proceed.","sources":["goemotions","semantic_layer"],"canonical_mapping":"confusion","chart_color":"#748A9A","supported_languages":["english"],"language_limitations":"Direct GoEmotions evidence is English-only; multilingual semantic signals remain primary.","classification_status":"mapped"},
+    "neutral": {"display_name":"Neutral","definition":"No strong supported positive or negative emotional signal was identified.","sources":["six_class_model","goemotions"],"canonical_mapping":"neutral","chart_color":"#91A098","supported_languages":["english","filipino","taglish"],"language_limitations":"Neutral is an absence-of-strong-signal label, not a claim that the student feels nothing.","classification_status":"direct"},
+    "surprise": {"display_name":"Surprise","definition":"A signal of unexpectedness or a sudden change in expectation.","sources":["goemotions","semantic_layer"],"canonical_mapping":"surprise","chart_color":"#C99A3D","supported_languages":["english"],"language_limitations":"Direct GoEmotions evidence is English-only.","classification_status":"mapped"},
+    "compassion_empathy": {"display_name":"Compassion / Empathy","definition":"A caring signal directed toward another person’s experience or needs.","sources":["goemotions","semantic_layer"],"canonical_mapping":"compassion_empathy","chart_color":"#4D8B74","supported_languages":["english"],"language_limitations":"Direct GoEmotions evidence is English-only; it does not infer relationship quality.","classification_status":"mapped"},
+    "anticipation": {"display_name":"Anticipation","definition":"A forward-looking signal of expecting or preparing for an event.","sources":["semantic_layer","heuristic"],"canonical_mapping":"anticipation","chart_color":"#7E6A9B","supported_languages":["english","filipino","taglish"],"language_limitations":"Derived label; it is not a prediction that an event will occur.","classification_status":"derived"}
+  }
 }

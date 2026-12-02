@@ -104,16 +104,18 @@ class CommunityStaffModerationTest extends TestCase
             ->assertOk()->assertJsonPath('pagination.total', 1)
             ->assertJsonPath('posts.0.moderation_status', null);
 
-        $this->actingAs($admin)->postJson(route('admin.community-moderation.approve', $pending->id))
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('admin.community-moderation.approve'));
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('admin.community-moderation.reject'));
+        $this->actingAs($admin)->postJson(route('admin.community-moderation.hide', $pending->id), ['reason' => 'Synthetic legacy-post removal'])
             ->assertOk()->assertJsonPath('success', true);
-        $this->assertDatabaseHas('community_messages', ['id' => $pending->id, 'is_approved' => true]);
+        $this->assertDatabaseHas('community_messages', ['id' => $pending->id, 'is_approved' => false, 'moderation_status' => 'rejected']);
         $this->actingAs($admin)->postJson(route('admin.community-moderation.hide', $published->id), ['reason' => 'Synthetic inline review'])
             ->assertOk()->assertJsonPath('success', true);
         $this->actingAs($admin)->getJson(route('student.community.data', ['moderation' => 'hidden']))
-            ->assertOk()->assertJsonPath('pagination.total', 1)->assertJsonFragment(['id' => $published->id, 'can_restore' => true]);
+            ->assertOk()->assertJsonPath('pagination.total', 2)->assertJsonFragment(['id' => $published->id, 'can_restore' => true]);
         $this->actingAs($admin)->postJson(route('admin.community-moderation.restore', $published->id))
             ->assertOk()->assertJsonPath('success', true);
         $this->actingAs($admin)->getJson(route('student.community.data'))
-            ->assertOk()->assertJsonPath('pagination.total', 3);
+            ->assertOk()->assertJsonPath('pagination.total', 2);
     }
 }

@@ -39,6 +39,24 @@ class EmotionalEntry extends Model
         'detailed_emotion_category_keys',
         'detailed_emotion_attribution_scope',
         'detailed_emotion_uncertainty_reason',
+        'goemotions_labels',
+        'goemotions_scores',
+        'goemotions_model_version',
+        'goemotions_status',
+        'goemotions_input_language',
+        'goemotions_language_compatibility',
+        'base_emotion_label',
+        'base_emotion_source',
+        'goemotions_inference_ms',
+        'hybrid_emotion_primary',
+        'hybrid_emotion_secondary',
+        'hybrid_emotion_source',
+        'hybrid_emotion_disagreement',
+        'hybrid_emotion_classified_at',
+        'emotion_evidence_source',
+        'student_emotion_feedback_status',
+        'student_reported_emotion',
+        'student_emotion_feedback_at',
     ];
 
     protected $casts = [
@@ -55,6 +73,13 @@ class EmotionalEntry extends Model
         'detailed_emotion_secondary_keys' => 'array',
         'detailed_emotion_other_keys' => 'array',
         'detailed_emotion_category_keys' => 'array',
+        'goemotions_labels' => 'array',
+        'goemotions_scores' => 'array',
+        'goemotions_inference_ms' => 'float',
+        'hybrid_emotion_secondary' => 'array',
+        'hybrid_emotion_disagreement' => 'boolean',
+        'hybrid_emotion_classified_at' => 'datetime',
+        'student_emotion_feedback_at' => 'datetime',
     ];
 
     public function user()

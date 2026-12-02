@@ -27,6 +27,8 @@ class AdminWorkspacePolishTest extends TestCase
             ->assertSee('data-adm-tab="overview" aria-pressed="true"', false)
             ->assertSee('data-adm-tab="activity" aria-pressed="false"', false)
             ->assertSee('data-adm-tab="tools" aria-pressed="false"', false)
+            ->assertSee('Hybrid emotion signals')
+            ->assertSee('Possible indicators, not clinical assessments.')
             ->assertSee('adminWorkspaceEnter')
             ->assertSee('Mobile-only dashboard bento')
             ->assertSee('.admin-dash .adm-stats { grid-template-columns:repeat(2,minmax(0,1fr))', false)
@@ -40,7 +42,8 @@ class AdminWorkspacePolishTest extends TestCase
             ->assertSee('Visible now')
             ->assertSee('aria-label="Search users on this page"', false)
             ->assertSee('data-user-role="all" aria-pressed="true"', false)
-            ->assertSee('aria-label="Account directory; scroll horizontally to view all columns"', false)
+            ->assertSee('aria-label="Account directory; user details are shown as cards on small screens"', false)
+            ->assertSee('data-label="Context"', false)
             ->assertSee('compact floating action on phones')
             ->assertSee('Create new user')
             ->assertSee(route('admin.create-user'), false);
@@ -92,7 +95,15 @@ class AdminWorkspacePolishTest extends TestCase
             ->assertSee('aria-label="Back to users"', false)
             ->assertSee(route('admin.users'), false)
             ->assertSee('aria-current="page"', false)
-            ->assertSee('aria-label="Applications; scroll horizontally to view all columns"', false);
+            ->assertSee('aria-label="Applications; details are shown as cards on small screens"', false)
+            ->assertSee('data-label="Reviewer identity check"', false)
+            ->assertSee('body.admin-layout{display:block;width:100%;max-width:100vw;min-width:0;height:auto!important;min-height:100dvh;overflow-x:hidden;overflow-y:auto!important;-webkit-overflow-scrolling:touch;touch-action:pan-y}', false)
+            ->assertSee('body.admin-layout .app-main{display:block;grid-column:1 / -1;grid-row:auto;position:relative;left:0;width:100%;max-width:100vw;min-width:0;height:auto!important;min-height:0;margin:0;padding:0;overflow:visible!important', false)
+            ->assertSee('body.admin-layout .app-main>.content-wrapper{display:block;position:relative;left:0;width:100%;max-width:100vw;min-width:0;height:auto;margin:0;padding:0;overflow:visible}', false)
+            ->assertSee('body.admin-layout .app-main .avi nav.avi-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))', false)
+            ->assertSee('body.admin-layout .app-main .avi nav.avi-tabs[aria-label="Filter by account creation workflow"]{grid-template-columns:minmax(0,1fr)}', false)
+            ->assertSee('body.admin-layout .app-main .avi{display:block;width:100%;min-width:0;max-width:980px', false)
+            ->assertSee('@media(max-width:480px)', false);
 
         $this->get(route('admin.account-verification.show', $applicant))
             ->assertOk()

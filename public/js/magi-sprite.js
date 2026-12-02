@@ -1,254 +1,238 @@
-(function (window, document) {
+(function () {
     'use strict';
 
-    const DEFAULT_SOURCE = '/assets/branding/magi-sprite-normalized.png';
-    const instances = new Set();
-    const imageCache = new Map();
-    let rafId = 0;
-    let intersectionObserver = null;
+    const selector = '[data-magi-avatar][data-animated="true"]';
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const mounted = new Map();
+    const active = new Set();
+    const sheets = new Map();
+    const rest = 1;
+    const range = (first, last) => Array.from({ length: last - first + 1 }, (_, index) => first + index);
+    // Indices refer to the existing 11 × 4 transparent atlas, in row-major order.
+    const motion = {
+        welcome: { frames: range(28, 40), ms: 100 },
+        idle: { frames: [...range(18, 26), rest], ms: 145 },
+        thinking: { frames: [...range(9, 18), ...range(9, 18), rest], ms: 135 },
+        responding: { frames: [rest, ...range(4, 8), ...range(6, 8), rest], ms: 155 },
+        completed: { frames: [rest], ms: 0 },
+        error: { frames: [rest], ms: 0 },
+    };
+    let timer = 0;
+    let motionPaused = false;
 
-    const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
-
-    function spriteValue(root, key, fallback) {
-        const canvas = root.querySelector('.magi-avatar__canvas');
-        return canvas?.dataset?.[key] ?? root.dataset?.[key] ?? fallback;
-    }
-
-    function loadImage(src) {
-        if (imageCache.has(src)) return imageCache.get(src);
-        const promise = new Promise((resolve, reject) => {
-            const image = new Image();
-            image.decoding = 'async';
-            image.onload = () => resolve(image);
-            image.onerror = () => reject(new Error('MAGI sprite sheet could not be loaded'));
-            image.src = src;
-        });
-        imageCache.set(src, promise);
-        return promise;
-    }
-
-    function frameSequence(root) {
-        const state = root.dataset.state || 'idle';
-        if (state === 'error') return [];
-        const totalFrames = Math.max(1, Number(spriteValue(root, 'spriteFrames', 44)));
-        const idleStart = Math.max(0, Math.min(totalFrames - 1, Number(spriteValue(root, 'spriteIdleStart', 4))));
-        if (state === 'thinking') {
-            const thinkingStart = Math.max(idleStart, totalFrames - 12);
-            return Array.from({ length: totalFrames - thinkingStart }, (_, index) => thinkingStart + index);
+    function loadSheet(src) {
+        if (!sheets.has(src)) {
+            sheets.set(src, new Promise((resolve, reject) => {
+                const image = new Image();
+                image.decoding = 'async';
+                image.onload = () => resolve(image);
+                image.onerror = reject;
+                image.src = src;
+            }));
         }
-        return Array.from({ length: totalFrames - idleStart }, (_, index) => idleStart + index);
+        return sheets.get(src);
     }
 
-    function introSequence(root) {
-        const totalFrames = Math.max(1, Number(spriteValue(root, 'spriteFrames', 44)));
-        const introCount = Math.max(0, Math.min(totalFrames, Number(spriteValue(root, 'spriteIntroCount', 0))));
-        return Array.from({ length: introCount }, (_, index) => index);
-    }
-
-    function frameDuration(root) {
-        if (root.dataset.state === 'responding') return 70;
-        if (root.dataset.state === 'thinking') return 80;
-        return 90;
-    }
-
-    function ensureCanvasSize(instance) {
-        const { root, canvas } = instance;
-        const rect = root.getBoundingClientRect();
-        const cssWidth = Math.max(1, Math.round(rect.width || root.clientWidth || 42));
-        const cssHeight = Math.max(1, Math.round(rect.height || root.clientHeight || cssWidth));
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const width = Math.max(1, Math.round(cssWidth * dpr));
-        const height = Math.max(1, Math.round(cssHeight * dpr));
-        if (canvas.width !== width || canvas.height !== height) {
-            canvas.width = width;
-            canvas.height = height;
-            instance.dpr = dpr;
-            instance.cssWidth = cssWidth;
-            instance.cssHeight = cssHeight;
-            if (instance.image) drawFrame(instance);
-        }
-    }
-
-    function drawFrame(instance) {
-        if (!instance.image || !instance.ctx || instance.failed || reducedMotion()) return;
-        const root = instance.root;
-        const columns = Math.max(1, Number(spriteValue(root, 'spriteColumns', 10)));
-        const rows = Math.max(1, Number(spriteValue(root, 'spriteRows', 10)));
-        if (instance.image.naturalWidth % columns !== 0 || instance.image.naturalHeight % rows !== 0) {
-            instance.failed = true;
-            root.dataset.error = 'true';
-            root.dataset.rendered = 'false';
-            instances.delete(instance);
-            return;
-        }
-        // The normalized atlas is intentionally divisible by its grid. Integer
-        // source rectangles prevent neighboring cells from bleeding into one another.
-        const sourceWidth = Math.floor(instance.image.naturalWidth / columns);
-        const sourceHeight = Math.floor(instance.image.naturalHeight / rows);
-        const frame = Math.max(0, Math.min(Number(spriteValue(root, 'spriteFrames', 44)) - 1, instance.frames[instance.frameIndex] ?? Number(spriteValue(root, 'spriteIdleStart', 4))));
-        const column = frame % columns;
-        const row = Math.floor(frame / columns);
-        const targetWidth = instance.canvas.width;
-        const targetHeight = instance.canvas.height;
-        const sourceRatio = sourceWidth / sourceHeight;
-        const targetRatio = targetWidth / targetHeight;
-        let drawWidth = targetWidth;
-        let drawHeight = targetHeight;
-        let offsetX = 0;
-        let offsetY = 0;
-        if (sourceRatio > targetRatio) {
-            drawHeight = targetWidth / sourceRatio;
-            offsetY = (targetHeight - drawHeight) / 2;
-        } else {
-            drawWidth = targetHeight * sourceRatio;
-            offsetX = (targetWidth - drawWidth) / 2;
-        }
-        instance.ctx.clearRect(0, 0, targetWidth, targetHeight);
-        instance.ctx.drawImage(
-            instance.image,
-            column * sourceWidth,
-            row * sourceHeight,
-            sourceWidth,
-            sourceHeight,
-            offsetX,
-            offsetY,
-            drawWidth,
-            drawHeight
-        );
+    function paint(avatar) {
+        if (!avatar.image || !avatar.visible || reduced.matches || document.hidden) return;
+        const { root, canvas, image, ctx } = avatar;
+        const width = canvas.width;
+        const height = canvas.height;
+        // Leave the atlas' frame padding and outer leaves inside the circular viewport.
+        const side = Math.min(width, height) * .9;
+        const frame = avatar.sequence.frames[avatar.index];
+        ctx.clearRect(0, 0, width, height);
+        ctx.drawImage(image, frame % 11 * 112, Math.floor(frame / 11) * 112, 112, 112,
+            (width - side) / 2, (height - side) / 2, side, side);
+        root.dataset.spriteFrame = String(frame);
         root.dataset.rendered = 'true';
     }
 
-    function setVisible(instance, visible) {
-        instance.visible = visible;
-        instance.root.classList.toggle('is-visible', visible);
-        if (visible && !reducedMotion() && !instance.failed) {
-            instance.lastTime = performance.now();
-            instances.add(instance);
-            schedule();
-        } else {
-            instances.delete(instance);
-        }
+    function resize(avatar) {
+        const { root, canvas } = avatar;
+        const { width, height } = root.getBoundingClientRect();
+        if (!width || !height) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.round(width * dpr), h = Math.round(height * dpr);
+        if (w === canvas.width && h === canvas.height) return;
+        canvas.width = w;
+        canvas.height = h;
+        avatar.ctx.imageSmoothingEnabled = true;
+        avatar.ctx.imageSmoothingQuality = 'high';
+        paint(avatar);
     }
 
     function schedule() {
-        if (!rafId && instances.size && document.visibilityState === 'visible') {
-            rafId = window.requestAnimationFrame(tick);
-        }
+        window.clearTimeout(timer);
+        timer = 0;
+        if (!active.size || document.hidden || reduced.matches) return;
+        let next = Infinity;
+        for (const avatar of active) next = Math.min(next, avatar.next);
+        timer = window.setTimeout(tick, Math.max(0, next - performance.now()));
     }
 
-    function tick(now) {
-        rafId = 0;
-        if (document.visibilityState !== 'visible' || reducedMotion()) {
-            instances.clear();
-            return;
-        }
-        instances.forEach(instance => {
-            if (!instance.visible || instance.failed || !instance.image || !instance.frames.length) return;
-            const elapsed = now - instance.lastTime;
-            if (elapsed >= frameDuration(instance.root)) {
-                const stepCount = Math.max(1, Math.floor(elapsed / frameDuration(instance.root)));
-                instance.frameIndex += stepCount;
-                instance.lastTime = now;
-                if (instance.frameIndex >= instance.frames.length) {
-                    if (!instance.introComplete) {
-                        instance.introComplete = true;
-                        instance.root.dataset.introPlayed = 'true';
-                        instance.frames = frameSequence(instance.root);
-                        instance.frameIndex = 0;
-                        instance.root.dispatchEvent(new CustomEvent('magi:sprite-intro-complete', { bubbles: true }));
-                    } else {
-                        instance.frameIndex %= instance.frames.length;
-                        instance.root.dispatchEvent(new CustomEvent('magi:sprite-cycle', { bubbles: true }));
-                    }
-                }
-                drawFrame(instance);
+    function tick() {
+        const now = performance.now();
+        for (const avatar of active) {
+            if (now < avatar.next) continue;
+            if (avatar.waitingForLoop) {
+                avatar.waitingForLoop = false;
+                avatar.index = 0;
+                paint(avatar);
+                avatar.next = now + avatar.sequence.ms;
+                continue;
             }
-        });
+            avatar.index++;
+            paint(avatar);
+            if (avatar.index >= avatar.sequence.frames.length - 1 && ['welcome', 'thinking', 'idle'].includes(avatar.root.dataset.state)) {
+                avatar.waitingForLoop = true;
+                const state = avatar.root.dataset.state;
+                avatar.next = now + (state === 'idle' ? 8000 : state === 'thinking' ? 700 : 0);
+            } else if (avatar.index >= avatar.sequence.frames.length - 1) {
+                active.delete(avatar);
+                avatar.root.dispatchEvent(new CustomEvent('magi:sprite-cycle', { bubbles: true }));
+                if (avatar.root.dataset.state === 'responding') {
+                    avatar.root.dataset.state = 'completed';
+                    updateState(avatar);
+                }
+            } else {
+                avatar.next = now + avatar.sequence.ms;
+            }
+        }
         schedule();
     }
 
-    function setupIntersectionObserver() {
-        if (intersectionObserver || !('IntersectionObserver' in window)) return;
-        intersectionObserver = new IntersectionObserver(entries => {
-            entries.forEach(entry => {
-                const instance = entry.target.__magiSpriteInstance;
-                if (instance) setVisible(instance, entry.isIntersecting);
+    function sync(avatar) {
+        if (!avatar.visible || document.hidden || reduced.matches || motionPaused || avatar.failed) {
+            active.delete(avatar);
+            if (reduced.matches) avatar.root.dataset.rendered = 'false';
+            schedule();
+            return;
+        }
+        if (!avatar.image) {
+            if (avatar.loading) return;
+            avatar.loading = true;
+            loadSheet(avatar.canvas.dataset.spriteSrc).then(image => {
+                if (!mounted.has(avatar.root)) return;
+                if (image.naturalWidth !== 1232 || image.naturalHeight !== 448) throw new Error('Unexpected MAGI atlas dimensions');
+                avatar.image = image;
+                sync(avatar);
+            }).catch(() => {
+                avatar.failed = true;
+                avatar.root.dataset.error = 'true';
+                avatar.root.dataset.rendered = 'false';
             });
-        }, { rootMargin: '80px', threshold: 0.01 });
+            return;
+        }
+        const lastFrame = avatar.sequence.frames.length - 1;
+        if (avatar.waitingForLoop) {
+            avatar.index = lastFrame;
+            avatar.next = Math.max(avatar.next, performance.now());
+            resize(avatar);
+            paint(avatar);
+            active.add(avatar);
+            schedule();
+            return;
+        }
+        if (avatar.index >= lastFrame && ['welcome', 'idle', 'thinking', 'responding'].includes(avatar.root.dataset.state)) {
+            avatar.index = 0;
+        }
+        resize(avatar);
+        paint(avatar);
+        if (avatar.index < lastFrame) {
+            avatar.next = performance.now() + avatar.sequence.ms;
+            active.add(avatar);
+        }
+        schedule();
     }
+
+    function updateState(avatar) {
+        const state = avatar.root.dataset.state;
+        if (avatar.state === state) return;
+        avatar.state = state;
+        avatar.sequence = motion[state] || motion.completed;
+        avatar.index = 0;
+        avatar.waitingForLoop = false;
+        active.delete(avatar);
+        sync(avatar);
+    }
+
+    const visibility = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
+        for (const entry of entries) {
+            const avatar = mounted.get(entry.target);
+            if (!avatar || avatar.visible === entry.isIntersecting) continue;
+            avatar.visible = entry.isIntersecting;
+            sync(avatar);
+        }
+    }) : null;
+    const sizes = 'ResizeObserver' in window ? new ResizeObserver(entries => {
+        for (const {target} of entries) if (mounted.has(target)) resize(mounted.get(target));
+    }) : null;
 
     function mount(root) {
-        if (!root || root.dataset.animated !== 'true' || root.__magiSpriteInstance) return root?.__magiSpriteInstance;
+        if (!root.matches(selector) || mounted.has(root)) return;
         const canvas = root.querySelector('.magi-avatar__canvas');
-        if (!canvas || !canvas.getContext) {
-            root.dataset.error = 'true';
-            return null;
-        }
-        const instance = {
-            root,
-            canvas,
-            ctx: canvas.getContext('2d'),
-            image: null,
-            frames: [],
-            frameIndex: 0,
-            introComplete: root.dataset.intro !== 'true',
-            visible: true,
-            failed: false,
-            lastTime: performance.now(),
-            resizeObserver: null,
-            alwaysVisible: root.dataset.avatarContext === 'home',
-        };
-        root.__magiSpriteInstance = instance;
-        ensureCanvasSize(instance);
-        if (reducedMotion()) return instance;
-        setupIntersectionObserver();
-        if (intersectionObserver && !instance.alwaysVisible) intersectionObserver.observe(root);
-        if (typeof ResizeObserver !== 'undefined') {
-            instance.resizeObserver = new ResizeObserver(() => ensureCanvasSize(instance));
-            instance.resizeObserver.observe(root);
-        }
-        const source = canvas.dataset.spriteSrc || DEFAULT_SOURCE;
-        loadImage(source).then(image => {
-            instance.image = image;
-            instance.frames = instance.introComplete ? frameSequence(root) : introSequence(root);
-            instance.frameIndex = 0;
-            drawFrame(instance);
-            setVisible(instance, instance.visible);
-        }).catch(() => {
-            instance.failed = true;
-            root.dataset.error = 'true';
-            root.dataset.rendered = 'false';
-            instances.delete(instance);
-        });
-        return instance;
+        const ctx = canvas?.getContext('2d');
+        if (!ctx || !canvas.dataset.spriteSrc) return;
+        const avatar = { root, canvas, ctx, visible: !visibility, index: 0, waitingForLoop: false, image: null };
+        mounted.set(root, avatar);
+        visibility?.observe(root);
+        sizes?.observe(root);
+        updateState(avatar);
     }
 
-    function scan(scope) {
-        const root = scope?.matches?.('[data-magi-avatar][data-animated="true"]') ? scope : null;
-        if (root) mount(root);
-        (scope || document).querySelectorAll?.('[data-magi-avatar][data-animated="true"]').forEach(mount);
+    function scan(scope = document) {
+        if (scope.matches?.(selector)) mount(scope);
+        scope.querySelectorAll?.(selector).forEach(mount);
     }
 
-    function onVisibilityChange() {
-        if (document.visibilityState === 'visible') {
-            instances.forEach(instance => { instance.lastTime = performance.now(); });
-            schedule();
-        } else {
-            instances.clear();
-            if (rafId) window.cancelAnimationFrame(rafId);
-            rafId = 0;
-        }
+    function unmount(root) {
+        const avatar = mounted.get(root);
+        if (!avatar || root.isConnected) return;
+        active.delete(avatar);
+        mounted.delete(root);
+        visibility?.unobserve(root);
+        sizes?.unobserve(root);
+        schedule();
     }
 
-    window.MagiSpriteAvatar = { mount, scan };
+    function resume() {
+        for (const avatar of mounted.values()) sync(avatar);
+    }
 
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    document.addEventListener('DOMContentLoaded', () => {
-        scan(document);
-        if ('MutationObserver' in window) {
-            const observer = new MutationObserver(records => records.forEach(record => record.addedNodes.forEach(node => scan(node))));
-            observer.observe(document.body, { childList: true, subtree: true });
-        }
-        window.addEventListener('resize', () => instances.forEach(ensureCanvasSize), { passive: true });
-    });
-})(window, document);
+    function start() {
+        scan();
+        new MutationObserver(records => {
+            for (const record of records) {
+                if (record.type === 'attributes') {
+                    if (mounted.has(record.target)) updateState(mounted.get(record.target));
+                    continue;
+                }
+                for (const node of record.addedNodes) scan(node);
+                for (const node of record.removedNodes) {
+                    unmount(node);
+                    node.querySelectorAll?.(selector).forEach(unmount);
+                }
+            }
+        }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-state'] });
+    }
+
+    window.MagiSpriteAvatar = {
+        mount,
+        scan,
+        setPaused(paused) {
+            const wasPaused = motionPaused;
+            motionPaused = Boolean(paused);
+            if (wasPaused && !motionPaused) {
+                for (const avatar of mounted.values()) {
+                    if (!avatar.waitingForLoop) avatar.index = 0;
+                }
+            }
+            for (const avatar of mounted.values()) sync(avatar);
+        },
+    };
+    document.addEventListener('visibilitychange', resume);
+    reduced.addEventListener('change', resume);
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
+    else start();
+})();

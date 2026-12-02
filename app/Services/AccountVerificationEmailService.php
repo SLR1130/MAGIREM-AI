@@ -64,8 +64,13 @@ class AccountVerificationEmailService
         $verification->verified_at = null;
         $verification->save();
 
+        // Set the initial status before dispatch: a synchronous or fast worker
+        // may already mark it accepted while dispatch is still returning.
+        $user->forceFill(['verification_email_delivery_status' => 'queued'])->save();
         $queued = $this->queue($user, 'verification_code', ['kind' => 'verification_code', 'name' => $user->name, 'code' => $code]);
-        $user->forceFill(['verification_email_delivery_status' => $queued ? 'queued' : 'failed'])->save();
+        if (!$queued) {
+            $user->forceFill(['verification_email_delivery_status' => 'failed'])->save();
+        }
         return $queued;
     }
 
@@ -85,7 +90,13 @@ class AccountVerificationEmailService
             return 'not_configured';
         }
 
-        return $this->queue($user, $kind, ['kind' => $kind, 'name' => $user->name]) ? 'queued' : 'failed';
+        $user->forceFill(['approval_notification_status' => 'queued'])->save();
+        if (!$this->queue($user, $kind, ['kind' => $kind, 'name' => $user->name])) {
+            $user->forceFill(['approval_notification_status' => 'failed'])->save();
+            return 'failed';
+        }
+
+        return $user->fresh()->approval_notification_status === 'accepted' ? 'accepted' : 'queued';
     }
 
     public function queuePasswordReset(User $user, #[\SensitiveParameter] string $token): bool
@@ -234,9 +245,8 @@ class AccountVerificationEmailService
             return false;
         }
 
-        if ($driver === 'log') {
-            return true;
-        }
+        // The log transport does not deliver email and can expose one-time codes.
+        if ($driver === 'log') return false;
 
         if ($driver === 'smtp') {
             $smtp = (array) config('mail.mailers.smtp', []);

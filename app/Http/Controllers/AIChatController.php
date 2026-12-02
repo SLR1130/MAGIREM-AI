@@ -18,7 +18,6 @@ use App\Services\CrisisContextualAssessmentService;
 use App\Services\CrisisConfirmationFlowService;
 use App\Models\PrivacySetting;
 use App\Models\AIConversationSession;
-use App\Services\InferenceBridgeClient;
 use Illuminate\Support\Str;
 
 class AIChatController extends Controller
@@ -53,178 +52,40 @@ class AIChatController extends Controller
         $this->authoritativeEmotionService = $authoritativeEmotionService;
     }
 
-    /**
-     * Initialize new chat session with AI greeting
-     * This is called when user creates a new chat - AI greets first
-     * SECURITY: Uses authenticated user only - never trusts request user_id for authorization
-     */
-    public function initializeChatSession(Request $request)
+    public function initializeChatSession(Request $request, \App\Services\MagiConversationWelcome $welcome)
     {
-        try {
-            // PHASE 1 SECURITY FIX: Always use authenticated user, never fallback to request
-            $user_id = auth()->id();
-            if (!$user_id) {
-                \Log::warning('[INIT_SESSION_UNAUTHENTICATED] Request attempted without auth');
-                return response()->json([
-                    'success' => false,
-                    'error' => 'Unauthenticated'
-                ], 401);
-            }
-
-            $privacySetting = PrivacySetting::getOrCreateForUser($user_id);
-            if (!$privacySetting->canUseAI()) {
-                return response()->json([
-                    'success' => false,
-                    'code' => 'AI_CONSENT_REQUIRED',
-                    'error' => 'AI recommendations are disabled in your privacy settings.',
-                ], 403);
-            }
-            
-            $user_name = auth()->user()->name ?? 'User';
-            $provided_session_id = $request->get('session_id');
-            
-            // ========= REAL MEMORY SYSTEM =========
-            // Get user's ACTUAL previous messages (not sessions, but REAL MESSAGES)
-            $previous_messages = \App\Models\EmotionalEntry::where('user_id', $user_id)
-                ->orderBy('created_at', 'desc')
-                ->take(20)  // Get last 20 messages for analysis
-                ->get();
-            
-            // Extract actual conversation topics from previous messages (EXCLUDING distressing ones for greeting)
-            $topics = [];
-            $emotions_history = [];
-            $distress_emotions = ['sadness', 'anxiety', 'angry', 'grief'];
-            
-            foreach ($previous_messages as $msg) {
-                // Get the user's actual message ONLY if not distressing (for friendly greeting context)
-                if (!empty($msg->entry_text) && !in_array($msg->detected_emotion, $distress_emotions)) {
-                    $topics[] = substr($msg->entry_text, 0, 100); // First 100 chars of message
-                }
-                // Track emotions user has expressed (for analytics, not greeting)
-                if (!empty($msg->detected_emotion)) {
-                    $emotions_history[] = $msg->detected_emotion;
-                }
-            }
-            
-            $has_previous_conversations = count($topics) > 0;
-            
-            // Build SMART context with real information
-            $previous_topics_str = '';
-            if (!empty($topics)) {
-                // Show actual topics they've talked about
-                $previous_topics_str = "Topics we've discussed: " . implode(", ", array_slice($topics, 0, 3));
-            }
-            
-            // Analyze emotion patterns
-            $emotion_counts = array_count_values($emotions_history);
-            $dominant_emotion = !empty($emotion_counts) ? array_key_first($emotion_counts) : 'neutral';
-            
-            $context = [
-                'user_id' => $user_id,
-                'user_name' => $user_name,
-                'has_previous_conversations' => $has_previous_conversations,
-                'previous_topics' => $previous_topics_str,
-                'dominant_emotion' => $dominant_emotion,
-                'message_count' => count($previous_messages)
-            ];
-            
-            // Try to call ML API with REAL context
-            $greeting = null;
-            try {
-                $authClient = app(InternalMemoryAuthClient::class);
-                $ml_response = $authClient->post('memory.initial_greeting', $user_id, $context, $authClient->memoryAuthorizedFor($user_id));
-                
-                if (is_array($ml_response)) {
-                    $greeting = $ml_response['greeting'] ?? null;
-                    \Log::info("Got greeting from ML API for user {$user_id}");
-                }
-            } catch (\Exception $ml_error) {
-                \Log::warning('ML API not available for greeting: ' . $ml_error->getMessage());
-            }
-            
-            // Use SMART fallback greetings with REAL memory
-            if (!$greeting) {
-                if ($has_previous_conversations) {
-                    // RETURNING USER - USE REAL INFORMATION
-                    $topic_mention = !empty($topics) ? "I remember you mentioned: '" . substr($topics[0], 0, 50) . "...'" : "I remember our past conversations";
-                    
-                    $greetings_returning = [
-                        "Welcome back, {$user_name}! {$topic_mention}. How are things going now?",
-                        "Hey {$user_name}! It's good to see you again. Last time we talked about something important. What's on your mind today?",
-                        "Welcome back! I remember our conversations. You've been feeling {$dominant_emotion} mostly. What's new?",
-                        "{$user_name}, welcome back! We've had {$request->input('message_count', 10)}+ conversations. What would you like to talk about?",
-                        "Good to have you back, {$user_name}! {$topic_mention}. Let's continue supporting you.",
-                    ];
-                    $greeting = $greetings_returning[array_rand($greetings_returning)];
-                } else {
-                    // NEW USER - WARM WELCOME
-                    $greetings_new = [
-                        "Hi! I'm MAGI, your wellness companion.",
-                    ];
-                    $greeting = $greetings_new[array_rand($greetings_new)];
-                }
-            }
-            
-            // Use provided session ID if available, otherwise create new one
-            if ($provided_session_id) {
-                // PHASE 1 SECURITY FIX: Verify session belongs to authenticated user
-                $session = \App\Models\AIConversationSession::where('id', $provided_session_id)
-                    ->where('user_id', $user_id)
-                    ->first();
-                    
-                if (!$session) {
-                    \Log::warning('[SESSION_OWNERSHIP_VIOLATION]', [
-                        'provided_session_id' => $provided_session_id,
-                        'auth_user_id' => $user_id
-                    ]);
-                    return response()->json([
-                        'success' => false,
-                        'error' => 'Session not found or access denied'
-                    ], 403);
-                }
-            } else {
-                // Create new conversation session
-                $session = \App\Models\AIConversationSession::create([
-                    'user_id' => $user_id,
-                    'session_token' => uniqid('ai_session_', true),
-                    'title' => 'Chat - ' . now()->format('M j, g:i A'),
-                    'last_message_at' => now(),
-                ]);
-            }
-            
-            // Log for debugging - SHOW IF MEMORY IS WORKING
-            \Log::info("Chat session initialized for user {$user_id}", [
-                'session_id' => $session->id,
-                'is_returning' => $has_previous_conversations,
-                'greeting' => substr($greeting, 0, 100),
-                'previous_messages_found' => count($previous_messages),
-                'topics_extracted' => count($topics),
-                'dominant_emotion' => $dominant_emotion
-            ]);
-            
-            return response()->json([
-                'success' => true,
-                'greeting' => $greeting,
-                'is_ai_greeting' => true,
-                'session_id' => $session->id,
-                'is_returning_user' => $has_previous_conversations,
-                'memory_status' => [
-                    'has_previous_conversations' => $has_previous_conversations,
-                    'messages_found' => count($previous_messages),
-                    'topics_identified' => $topics,
-                    'dominant_emotion' => $dominant_emotion
-                ]
-            ]);
-            
-        } catch (\Exception $e) {
-            \Log::error('Chat initialization error: ' . $e->getMessage());
-            
-            return response()->json([
-                'success' => false,
-                'error' => 'Unable to initialize the chat session.',
-                'greeting' => 'Hi there! How can I help you today?'
-            ], 500);
+        if ($denied = $this->chatAuthorizationFailure($request)) {
+            return $denied;
         }
+
+        $user = $request->user();
+
+        $input = $request->validate([
+            'session_id' => ['required', 'integer', 'min:1'],
+            'language' => ['nullable', 'in:english,filipino,taglish'],
+            'period' => ['nullable', 'in:morning,afternoon,evening'],
+            'use_name' => ['sometimes', 'boolean'],
+        ]);
+        $session = AIConversationSession::query()->where('user_id', $user->id)->findOrFail($input['session_id']);
+        if ($session->entries()->where('user_id', $user->id)->exists()) {
+            return response()->json(['success' => true, 'source' => 'started'], 200, ['Cache-Control' => 'private, no-store']);
+        }
+
+        $savedLanguage = $user->getAttribute('preferred_language') ?: ($input['language'] ?? app()->getLocale());
+        $language = match (strtolower((string) $savedLanguage)) {
+            'fil', 'tl', 'fil-ph', 'tl-ph', 'filipino', 'tagalog' => 'filipino',
+            'taglish' => 'taglish',
+            default => 'english',
+        };
+        // A named welcome requires an explicit opt-in. No profile data crosses into Gemini.
+        if (array_key_exists('use_name', $input)) {
+            $request->session()->put('magi_welcome_use_name', $request->boolean('use_name'));
+        }
+        $personalize = (bool) $request->session()->get('magi_welcome_use_name', false)
+            && !(bool) $user->getAttribute('is_anonymous');
+        $result = $welcome->get($user, $session, $language, $input['period'] ?? 'evening', $personalize);
+
+        return response()->json(['success' => true] + $result, 200, ['Cache-Control' => 'private, no-store']);
     }
 
     /**
@@ -232,6 +93,10 @@ class AIChatController extends Controller
      */
     public function sendMessage(Request $request)
     {
+        if ($denied = $this->chatAuthorizationFailure($request)) {
+            return $denied;
+        }
+
         \Log::info('[CHAT_REQUEST_START] Received chat request', [
             'user_id' => auth()->id(),
             'session_id' => $request->input('session_id'),
@@ -260,21 +125,11 @@ class AIChatController extends Controller
             $requestId = $validated['request_id'] ?? $correlationId;
             $detailedEmotionShadow = null;
             $emotionResponseContext = null;
-            $pilotShadowAttempted = false;
 
             if (!$userId) {
                 return response()->json(['success' => false, 'error' => 'Unauthenticated'], 401);
             }
 
-            $privacySetting = PrivacySetting::getOrCreateForUser($userId);
-            if (!$privacySetting->canUseAI()) {
-                return response()->json([
-                    'success' => false,
-                    'code' => 'AI_CONSENT_REQUIRED',
-                    'error' => 'AI recommendations are disabled in your privacy settings.',
-                ], 403);
-            }
-            
             if (isset($validated['user_id']) && (int) $validated['user_id'] !== (int) $userId) {
                 \Log::warning('[USER_ID_MISMATCH]', ['auth_id' => $userId, 'body_id' => $validated['user_id']]);
             }
@@ -333,12 +188,12 @@ class AIChatController extends Controller
                     'message_length' => strlen($userMessage)
                 ]);
                 
-                // Get session context for Gemma reassessment
+                // Get session context for Gemini reassessment
                 $sessionContext = $this->buildSessionContext($session, 5);
                 
                 // A clear first-person denial, without independent danger
                 // evidence, resolves a prior clarification safely. Do not ask
-                // Gemma to reinterpret the same denied phrase as fresh intent.
+                // Gemini to reinterpret the same denied phrase as fresh intent.
                 $denialAnalysis = $this->enhancedCrisisService->analyzeMessage($userMessage);
                 if ($this->isExplicitCrisisDenial($userMessage, $denialAnalysis)) {
                     $reassessmentResult = [
@@ -387,7 +242,7 @@ class AIChatController extends Controller
                 'raw_emotion_data' => $emotionData
             ]);
             
-            // ========== GEMMA-FIRST CRISIS ASSESSMENT ==========
+            // ========== GEMINI CONTEXTUAL CRISIS ASSESSMENT ==========
             // Step 1: Run deterministic pre-screen to identify crisis candidates
             $isMetalinguisticSafetyText = $this->isMetalinguisticSafetyText($userMessage);
             $riskScreen = $isMetalinguisticSafetyText
@@ -398,7 +253,7 @@ class AIChatController extends Controller
                 ? $this->noCrisisAnalysis()
                 : $this->enhancedCrisisService->analyzeMessage($userMessage);
 
-            // The deterministic layer is a safety floor. Contextual Gemma
+            // The deterministic layer is a safety floor. Contextual Gemini
             // output may add nuance, but it must never downgrade an explicit
             // critical signal when the bridge is unavailable or uncertain.
             $enhancedLevel = $enhancedCrisisAnalysis['crisis_level'] ?? 'none';
@@ -416,7 +271,7 @@ class AIChatController extends Controller
             ]);
             
             // Step 2: Check if this is an emergency override (unmistakable immediate danger)
-            // This is the ONLY time deterministic assessment can skip Gemma
+            // This is the ONLY time deterministic assessment can skip Gemini
             $emergencyOverride = false;
             $crisisLevel = 'none';
             $crisisConfidence = 0;
@@ -472,21 +327,21 @@ class AIChatController extends Controller
                     'assessment_stage' => 'confirmation_resolved',
                 ]);
             } else if ($this->requiresContextualCrisisAssessment($userMessage, $riskScreen, $enhancedCrisisAnalysis)) {
-                // GEMMA-FIRST: Run contextual assessment for primary crisis classification
+                // Run Gemini contextual assessment for primary crisis classification
                 $sessionContext = $this->buildSessionContext($session, 5);
                 $gemmaAssessment = $this->crisisContextualAssessmentService->assessMessage(
                     $userMessage,
                     $sessionContext
                 );
                 
-                \Log::info('[CRISIS_ASSESSMENT_STAGE_2_GEMMA]', [
-                    'gemma_called' => true,
-                    'gemma_result' => $gemmaAssessment['risk_category'],
-                    'gemma_confidence' => $gemmaAssessment['confidence'],
-                    'assessment_stage' => 'gemma_primary',
+                \Log::info('[CRISIS_ASSESSMENT_STAGE_2_GEMINI]', [
+                    'provider' => 'gemini',
+                    'gemini_result' => $gemmaAssessment['risk_category'],
+                    'gemini_confidence' => $gemmaAssessment['confidence'],
+                    'assessment_stage' => 'gemini_primary',
                 ]);
                 
-                // Map Gemma's risk category to crisis level
+                // Map Gemini's risk category to crisis level
                 $crisisLevel = match($gemmaAssessment['risk_category']) {
                     'HIGH_RISK' => 'critical',
                     'NEEDS_CONFIRMATION' => 'moderate',
@@ -534,7 +389,7 @@ class AIChatController extends Controller
                         'response_source' => 'crisis_confirmation_handler',
                     ];
                     
-                    $shouldBypassNormalGeneration = true; // Return clarification, don't call Ollama
+                    $shouldBypassNormalGeneration = true; // Return clarification without normal chat generation
                     $skipToResponse = true; // IMPORTANT: Skip the normal decision logic below
                 } else {
                     $skipToResponse = false;
@@ -554,10 +409,10 @@ class AIChatController extends Controller
             }
             
             // Step 4: Check deterministic safety floor as final override
-            // If deterministic check says CRITICAL but Gemma said otherwise, apply floor
+            // If deterministic check says CRITICAL but Gemini said otherwise, apply floor
             if (!$emergencyOverride && $isDeterministicCandidate && $crisisLevel !== 'critical') {
                 // Deterministic check wants to escalate
-                // But don't override NEEDS_CONFIRMATION - that's valid from Gemma
+                // But don't override NEEDS_CONFIRMATION - that's valid from Gemini
                 if ($crisisLevel !== 'moderate' || $deterministicSafetyLevel === 'critical') {
                     $crisisLevel = 'critical';
                     $crisisConfidence = max($crisisConfidence, 0.8);
@@ -577,7 +432,7 @@ class AIChatController extends Controller
                 'method_detected' => false, 'access_detected' => false,
                 ];
                 
-                // ========== DECISION: CALL FLASK/OLLAMA OR RETURN CRISIS-SAFE ==========
+                // ========== DECISION: CALL GEMINI CHAT OR RETURN CRISIS-SAFE ==========
                 $isCriticalCrisis = ($crisisLevel === 'critical');
                 $shouldBypassNormalGeneration = $shouldBypassNormalGeneration || $isCriticalCrisis;
                 
@@ -607,38 +462,6 @@ class AIChatController extends Controller
                     $counselorContext = app(\App\Services\CounselorDirectoryService::class)->aiContext();
                     $counselorContext['explicit_request'] = $explicitCounselorRequest;
                     $counselorContext['accepted_previous_offer'] = $counselorAcceptance;
-                    // Optional local-only conversational pilot. The shadow
-                    // result is obtained before the one normal Gemma response
-                    // so it can enrich that same generation without launching
-                    // a second response generation. Crisis paths never reach
-                    // this block.
-                    if ($this->emotionResponsePilotEnabled((int) $userId)) {
-                        $pilotShadowAttempted = true;
-                        try {
-                            $shadowResponse = app(InferenceBridgeClient::class)->detailedEmotionShadow(
-                                (int) $userId,
-                                $userMessage,
-                                $requestId . '-shadow'
-                            );
-                            $shadow = is_array($shadowResponse['shadow'] ?? null)
-                                ? $shadowResponse['shadow']
-                                : null;
-                            $detailedEmotionShadow = $this->sanitizeDetailedEmotionShadow($shadow);
-                            $emotionResponseContext = $this->buildEmotionResponseContext($detailedEmotionShadow);
-                            \Log::info('[DETAILED_EMOTION_RESPONSE_PILOT_CUE]', [
-                                'request_id' => $requestId,
-                                'accepted' => is_array($emotionResponseContext),
-                            ]);
-                        } catch (\Throwable $shadowError) {
-                            // A pilot failure must be invisible to the student
-                            // and must leave the ordinary message as the only
-                            // conversational source of truth.
-                            \Log::warning('[DETAILED_EMOTION_RESPONSE_PILOT_UNAVAILABLE]', [
-                                'request_id' => $requestId,
-                                'code' => $shadowError->getMessage(),
-                            ]);
-                        }
-                    }
                     $aiResponse = $this->callPythonAI(
                         $userMessage,
                         $userId,
@@ -692,7 +515,7 @@ class AIChatController extends Controller
                 }
             } else {
                 // CRISIS MODE: Use controlled crisis-safe response
-                \Log::info('[CRISIS_RESPONSE_MODE] Bypassing unrestricted Ollama generation for crisis message');
+                \Log::info('[CRISIS_RESPONSE_MODE] Bypassing normal Gemini generation for crisis message');
                 
                 // Use existing crisis response mechanism (hotlines + resources)
                 $crisisResponse = $this->getCrisisSafeResponse($userMessage, $enhancedCrisisAnalysis);
@@ -753,7 +576,17 @@ class AIChatController extends Controller
             // persisted, while retaining Laravel's preliminary signal separately.
             $finalEmotionData = $this->authoritativeEmotionService->resolve($emotionData, $aiResponse);
             $emotion = $finalEmotionData['emotion'];
-            $aiResponse['analysis'] = array_merge($aiResponse['analysis'] ?? [], [
+            // Keep the post-generation top-level structured results in the
+            // persisted analysis. Flask may update hybrid arbitration after
+            // generating the unified Gemini response; merging these fields
+            // prevents an earlier nested snapshot from becoming authoritative.
+            $structuredAnalysis = [];
+            foreach (['goemotions', 'hybrid_emotion', 'contextual_emotion'] as $field) {
+                if (is_array($aiResponse[$field] ?? null)) {
+                    $structuredAnalysis[$field] = $aiResponse[$field];
+                }
+            }
+            $aiResponse['analysis'] = array_merge($aiResponse['analysis'] ?? [], $structuredAnalysis, [
                 'emotion' => $finalEmotionData['emotion'],
                 'confidence' => $finalEmotionData['confidence'],
                 'method' => $finalEmotionData['source'],
@@ -763,61 +596,6 @@ class AIChatController extends Controller
                 'preliminary_emotion' => $finalEmotionData['preliminary_emotion'],
                 'preliminary_confidence' => $finalEmotionData['preliminary_confidence'],
             ]);
-
-            // Optional, non-persisting 35-emotion local pilot. It is deliberately
-            // separate from the authoritative six-class result and never runs for
-            // crisis-safe/confirmation responses.
-            if (!$pilotShadowAttempted && !$shouldBypassNormalGeneration
-                && config('services.mindcare_ml.detailed_emotion_shadow.enabled', false)
-                && config('services.mindcare_ml.detailed_emotion_shadow.approved', false)) {
-                try {
-                    $shadowResponse = app(InferenceBridgeClient::class)->detailedEmotionShadow(
-                        (int) $userId,
-                        $userMessage,
-                        $requestId . '-shadow'
-                    );
-                    $shadow = is_array($shadowResponse['shadow'] ?? null)
-                        ? $shadowResponse['shadow']
-                        : null;
-                    if ($shadow) {
-                        // Keep only validated, non-sensitive structured fields in
-                        // the API response. The raw message and evidence are never
-                        // persisted or echoed by this pilot path.
-                        $detailedEmotionShadow = [
-                            'status' => $shadow['status'] ?? null,
-                            'attribution_scope' => $shadow['attribution_scope'] ?? null,
-                            'primary_emotion' => $shadow['primary_emotion'] ?? null,
-                            'secondary_emotions' => $shadow['secondary_emotions'] ?? [],
-                            'other_emotions' => $shadow['other_emotions'] ?? [],
-                            'uncertainty_reason' => $shadow['uncertainty_reason'] ?? null,
-                            'classification_source' => $shadow['classification_source'] ?? 'gemma_shadow',
-                            'taxonomy_version' => $shadow['taxonomy_version'] ?? null,
-                            'category_key' => $shadow['category_key'] ?? null,
-                            'category_keys' => $shadow['category_keys'] ?? [],
-                            'other_category_keys' => $shadow['other_category_keys'] ?? [],
-                            'felt_by_student' => $shadow['felt_by_student'] ?? null,
-                            'schema_valid' => (bool) ($shadow['schema_valid'] ?? false),
-                            'shadow_only' => true,
-                            'stored' => false,
-                            'latency_ms' => $shadow['latency_ms'] ?? null,
-                        ];
-                        // Re-derive categories from Laravel's controlled
-                        // taxonomy before exposing or persisting the result.
-                        [$derivedCategories, $derivedPrimaryCategory] = $this->deriveDetailedShadowCategories(
-                            $detailedEmotionShadow['primary_emotion'],
-                            $detailedEmotionShadow['secondary_emotions']
-                        );
-                        $detailedEmotionShadow['category_keys'] = $derivedCategories;
-                        $detailedEmotionShadow['category_key'] = $derivedPrimaryCategory;
-                    }
-                } catch (\Throwable $shadowError) {
-                    // Shadow failures never fail or alter the student response.
-                    \Log::warning('[DETAILED_EMOTION_SHADOW_UNAVAILABLE]', [
-                        'request_id' => $requestId,
-                        'code' => $shadowError->getMessage(),
-                    ]);
-                }
-            }
 
             // Save the interaction and refresh the non-clinical wellbeing indicator.
             $storedEntry = $this->chatService->storeMessage(
@@ -942,12 +720,18 @@ class AIChatController extends Controller
             }
             // ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬
 
+            $hybridForResponse = is_array($aiResponse['hybrid_emotion'] ?? null)
+                ? $aiResponse['hybrid_emotion']
+                : (is_array($aiResponse['analysis']['hybrid_emotion'] ?? null)
+                    ? $aiResponse['analysis']['hybrid_emotion'] : []);
+
             // Build final response
             $responseData = [
                 'success'   => true,
                 'response'  => $finalResponse,
                 'emotion'   => $emotion,
                 'session_id' => $sessionId,
+                'entry_id' => $storedEntry->id,
                 // CRITICAL: Preserve Flask metadata for tracing response source
                 'ml_system' => $aiResponse['ml_system'] ?? 'unknown',
                 'response_source' => $aiResponse['response_source'] ?? 'unknown',
@@ -971,6 +755,16 @@ class AIChatController extends Controller
                     'uncertain' => $finalEmotionData['uncertain'],
                     'preliminary_emotion' => $finalEmotionData['preliminary_emotion'],
                     'preliminary_confidence' => $finalEmotionData['preliminary_confidence'],
+                    // This describes evidence provenance only. It does not
+                    // turn an estimate into a diagnosis or alter safety
+                    // routing.
+                    'evidence_source' => $finalEmotionData['uncertain'] ? 'uncertain' : 'ai_estimated',
+                    'current_message_priority' => true,
+                    'history_role' => 'continuity_only',
+                    'contextual_suggestions' => array_values(array_slice(array_filter(
+                        (array) ($hybridForResponse['contextual_secondary'] ?? []),
+                        static fn ($value): bool => is_string($value) && trim($value) !== ''
+                    ), 0, 5)),
                 ],
                 'crisis_analysis' => [
                     'level' => $crisisLevel,
@@ -1233,6 +1027,63 @@ class AIChatController extends Controller
                 'error' => $e->getMessage()
             ], 500);
         }
+    }
+
+    /**
+     * Optional student confirmation/correction of an AI emotion estimate.
+     * This is additive evidence for analytics and never rewrites the
+     * authoritative model fields used by safety or response routing.
+     */
+    public function submitEmotionFeedback(Request $request)
+    {
+        $validated = $request->validate([
+            'entry_id' => 'required|integer',
+            'action' => 'required|in:confirm,correct,unclear',
+            'emotion' => 'nullable|string|max:80|required_if:action,correct',
+        ]);
+
+        $emotionKey = null;
+        if ($validated['action'] === 'correct') {
+            $rawEmotion = trim((string) ($validated['emotion'] ?? ''));
+            $nativeLabels = array_map('strtolower', (array) config('emotion_taxonomy.goemotions.labels', []));
+            $nativeCandidate = str_starts_with(strtolower($rawEmotion), 'goemotions:')
+                ? substr(strtolower($rawEmotion), strlen('goemotions:'))
+                : null;
+            $mapped = app(\App\Services\EmotionTaxonomy::class)->map($rawEmotion);
+            if ($mapped) {
+                $emotionKey = $mapped['key'];
+            } elseif ($nativeCandidate !== null && in_array($nativeCandidate, $nativeLabels, true)) {
+                // Keep native labels independently identifiable when a student
+                // chooses one that has no direct canonical equivalent.
+                $emotionKey = 'goemotions:'.$nativeCandidate;
+            } else {
+                return response()->json([
+                    'success' => false,
+                    'error' => 'Please choose an emotion from the available taxonomy.',
+                ], 422);
+            }
+        }
+
+        $entry = $this->chatService->recordEmotionFeedback(
+            (int) $validated['entry_id'],
+            $validated['action'],
+            $emotionKey
+        );
+
+        if (! $entry) {
+            return response()->json([
+                'success' => false,
+                'error' => 'That conversation entry is not available in your account.',
+            ], 404);
+        }
+
+        return response()->json([
+            'success' => true,
+            'evidence_source' => $entry->emotion_evidence_source,
+            'feedback_status' => $entry->student_emotion_feedback_status,
+            'reported_emotion' => $entry->student_reported_emotion,
+            'message' => 'Your optional emotion feedback was saved separately from the AI estimate.',
+        ]);
     }
 
     /**
@@ -1580,6 +1431,10 @@ class AIChatController extends Controller
      */
     public function createSession(Request $request)
     {
+        if ($denied = $this->chatAuthorizationFailure($request)) {
+            return $denied;
+        }
+
         try {
             $user_id = auth()->id();
             
@@ -1604,6 +1459,28 @@ class AIChatController extends Controller
                 'error' => $e->getMessage()
             ], 500);
         }
+    }
+
+    private function chatAuthorizationFailure(Request $request): ?\Illuminate\Http\JsonResponse
+    {
+        $user = $request->user();
+        if (! $user) {
+            return response()->json(['success' => false, 'code' => 'UNAUTHENTICATED'], 401);
+        }
+
+        if (! $user->isStudent() || ! $user->is_active || ! $user->isApproved() || $user->requiresOwnerOnboarding()) {
+            return response()->json(['success' => false, 'code' => 'CHAT_ACCOUNT_NOT_ELIGIBLE'], 403);
+        }
+
+        if (! PrivacySetting::getOrCreateForUser($user->id)->canUseAI()) {
+            return response()->json([
+                'success' => false,
+                'code' => 'AI_CONSENT_REQUIRED',
+                'error' => 'AI recommendations are disabled in your privacy settings.',
+            ], 403);
+        }
+
+        return null;
     }
     
     /**
@@ -1639,6 +1516,11 @@ class AIChatController extends Controller
                     // MySQL DECIMAL columns are returned as strings; normalize
                     // the public history contract to a JSON number across DBs.
                     'confidence' => (float) $entry->confidence_score,
+                    'evidence_source' => $entry->emotion_evidence_source
+                        ?: (($entry->emotion_uncertainty !== null && (float) $entry->emotion_uncertainty >= 0.45)
+                            ? 'uncertain' : 'ai_estimated'),
+                    'feedback_status' => $entry->student_emotion_feedback_status,
+                    'reported_emotion' => $entry->student_reported_emotion,
                     'created_at' => $entry->created_at
                 ];
             });
@@ -1814,7 +1696,7 @@ class AIChatController extends Controller
     }
 
     /**
-     * Build session context for Gemma assessment
+     * Build session context for Gemini assessment
      * Extracts recent conversation messages to provide context
      */
     private function buildSessionContext(AIConversationSession $session, int $count = 5): string

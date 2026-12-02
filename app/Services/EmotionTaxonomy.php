@@ -22,7 +22,22 @@ class EmotionTaxonomy
 
     public function emotions(): array
     {
-        return array_values(config('emotion_taxonomy.emotions', []));
+        $registry = config('emotion_taxonomy.registry', []);
+
+        return array_values(array_map(
+            static function (array $emotion) use ($registry): array {
+                $key = (string) ($emotion['key'] ?? '');
+                $metadata = is_array($registry[$key] ?? null) ? $registry[$key] : [];
+
+                return array_merge($emotion, $metadata, [
+                    // The legacy label/key fields remain authoritative for
+                    // persistence and existing views.
+                    'key' => $key,
+                    'label' => $emotion['label'] ?? ($metadata['display_name'] ?? $key),
+                ]);
+            },
+            config('emotion_taxonomy.emotions', [])
+        ));
     }
 
     public function categoryKeys(): array
@@ -70,6 +85,11 @@ class EmotionTaxonomy
                         'label' => $emotion['label'],
                         'category_key' => $emotion['category_key'],
                         'category_label' => $category['label'] ?? $emotion['category_key'],
+                        'definition' => $emotion['definition'] ?? null,
+                        'classification_status' => $emotion['classification_status'] ?? null,
+                        'classification_sources' => $emotion['sources'] ?? [],
+                        'chart_color' => $emotion['chart_color'] ?? null,
+                        'supported_languages' => $emotion['supported_languages'] ?? [],
                         'version' => $this->version(),
                     ];
                 }
